@@ -7,7 +7,6 @@ import {
   Plug,
   Settings2,
   Sparkles,
-  Users,
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
@@ -21,7 +20,6 @@ export type SettingsTabId =
   | 'general'
   | 'ai'
   | 'templates'
-  | 'people'
   | 'organisation'
   | 'integrations'
   | 'advanced'
@@ -45,7 +43,6 @@ const NAV_GROUPS: NavGroup[] = [
       { id: 'general', label: 'Preferences', icon: Settings2 },
       { id: 'ai', label: 'AI', icon: Sparkles },
       { id: 'templates', label: 'Templates', icon: LayoutTemplate },
-      { id: 'people', label: 'People', icon: Users },
     ],
   },
   {

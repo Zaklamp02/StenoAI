@@ -3,8 +3,7 @@ import { MeetingsShell } from '@/components/MeetingsShell';
 import { PeopleTab } from '@/routes/settings/PeopleTab';
 
 /** Known people (named voice profiles) as a top-level page, so naming and
- *  reviewing speakers doesn't mean a trip into Settings. Same content as
- *  Settings → People. */
+ *  reviewing speakers doesn't mean a trip into Settings. */
 export function People() {
   return (
     <MeetingsShell activeSummaryFile={null}>

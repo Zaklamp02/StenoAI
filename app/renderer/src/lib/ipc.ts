@@ -1131,6 +1131,12 @@ export interface MeetingTransferImportedEvent {
   duplicate: boolean;
 }
 
+// ---------- word list ----------
+export interface WordlistEntry {
+  word: string;
+  note: string;
+}
+
 // ---------- watched recording folders ----------
 export interface WatchedFolder {
   id: string;
@@ -1326,6 +1332,11 @@ export interface StenoaiBridge {
       Result<Record<string, never>>
     >;
     deleteReport: RequestFn<[summaryFile: string, reportId: string], Result<Record<string, never>>>;
+  };
+
+  wordlist: {
+    get: RequestFn<[], Result<{ entries: WordlistEntry[] }>>;
+    set: RequestFn<[entries: WordlistEntry[]], Result<{ entries: WordlistEntry[] }>>;
   };
 
   watchedFolders: {

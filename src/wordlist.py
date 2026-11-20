@@ -1,5 +1,5 @@
-# src/glossary.py
-"""A user glossary of words that speech recognition tends to get wrong.
+# src/wordlist.py
+"""The user's word list: words that speech recognition tends to get wrong.
 
 One plain-text file in the user data directory, one entry per line::
 
@@ -22,7 +22,7 @@ The transcript itself is never rewritten. The file lives outside the
 repository because it usually holds client and colleague names.
 
 Pure apart from reading the file, and never raises: a summary or a transcription
-must not fail over an optional glossary.
+must not fail over an optional word list.
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ from typing import Iterable, Optional
 
 logger = logging.getLogger(__name__)
 
-GLOSSARY_FILENAME = "glossary.txt"
+WORDLIST_FILENAME = "wordlist.txt"
 
 # Keep a runaway file from crowding a prompt; the prompts also have their own
 # character budgets, applied at render time.
@@ -44,20 +44,20 @@ MAX_NOTE_CHARS = 200
 
 
 @dataclass(frozen=True)
-class GlossaryEntry:
+class WordlistEntry:
     word: str
     note: str = ""
 
 
-def glossary_path() -> Path:
-    """``<user data dir>/glossary.txt`` (honours STENOAI_USER_DATA_DIR)."""
+def wordlist_path() -> Path:
+    """``<user data dir>/wordlist.txt`` (honours STENOAI_USER_DATA_DIR)."""
     from src.config import get_user_data_dir
-    return get_user_data_dir() / GLOSSARY_FILENAME
+    return get_user_data_dir() / WORDLIST_FILENAME
 
 
-def parse_glossary(text: str) -> list[GlossaryEntry]:
+def parse_wordlist(text: str) -> list[WordlistEntry]:
     """Entries from the file's text, in file order, first spelling of a word wins."""
-    entries: list[GlossaryEntry] = []
+    entries: list[WordlistEntry] = []
     seen: set[str] = set()
     for raw in (text or "").lstrip("﻿").splitlines():
         line = raw.strip()
@@ -72,24 +72,24 @@ def parse_glossary(text: str) -> list[GlossaryEntry]:
         if key in seen:
             continue
         seen.add(key)
-        entries.append(GlossaryEntry(word, note))
+        entries.append(WordlistEntry(word, note))
         if len(entries) >= MAX_ENTRIES:
             break
     return entries
 
 
-def load_glossary(path: Optional[Path] = None) -> list[GlossaryEntry]:
-    """The user's glossary, or [] when there is none or it can't be read."""
+def load_wordlist(path: Optional[Path] = None) -> list[WordlistEntry]:
+    """The user's word list, or [] when there is none or it can't be read."""
     try:
-        target = Path(path) if path else glossary_path()
-        return parse_glossary(target.read_text(encoding="utf-8"))
+        target = Path(path) if path else wordlist_path()
+        return parse_wordlist(target.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return []
     except Exception as e:  # unreadable, bad encoding, no data dir, ...
         # The type only: the file holds names that should stay out of logs.
-        logger.warning(f"Ignoring unreadable glossary: {type(e).__name__}")
+        logger.warning(f"Ignoring unreadable word list: {type(e).__name__}")
         return []
 
 
-def glossary_words(entries: Iterable[GlossaryEntry]) -> list[str]:
+def wordlist_words(entries: Iterable[WordlistEntry]) -> list[str]:
     return [e.word for e in entries]

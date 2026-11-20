@@ -193,6 +193,12 @@ const stenoai = {
       invoke('export-note-pdf', defaultFilename, html),
   },
 
+  // The user's word list (wordlist-ipc.js).
+  wordlist: {
+    get: () => invoke('wordlist-get'),
+    set: (entries) => invoke('wordlist-set', entries),
+  },
+
   // Watched recording folders and their audio in All notes (watched-folders.js).
   watchedFolders: {
     list: () => invoke('watched-folders-list'),

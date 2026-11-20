@@ -8697,6 +8697,9 @@ require('./watched-folders-ipc').registerWatchedFoldersIpc({
   ipcMain, watchedFolders, dialog, getMainWindow: () => mainWindow, allowPathArg: IS_E2E,
 });
 
+// Word list: words speech recognition gets wrong, read by the backend (src/wordlist.py).
+require('./wordlist-ipc').registerWordlistIpc({ ipcMain, getUserDataDir });
+
 // Obsidian vault sync IPC (#413): config toggle + vault picker + conflicts read.
 registerObsidianIpc({
   ipcMain,

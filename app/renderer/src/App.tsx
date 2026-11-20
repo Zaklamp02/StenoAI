@@ -7,6 +7,7 @@ import { Setup } from '@/routes/Setup';
 import { Chat } from '@/routes/Chat';
 import { Agents } from '@/routes/Agents';
 import { People } from '@/routes/People';
+import { Wordlist } from '@/routes/Wordlist';
 import { Calendar } from '@/routes/Calendar';
 import { ChatConversation } from '@/routes/ChatConversation';
 import { StreamingProvider } from '@/hooks/useStreamingQuery';
@@ -241,6 +242,7 @@ export function App() {
   const isChromeRoute =
     route === '/agents' ||
     route === '/people' ||
+    route === '/wordlist' ||
     route === '/calendar' ||
     route === '/settings' ||
     route.startsWith('/settings?') ||
@@ -364,6 +366,7 @@ function RouteView({ route }: { route: string }) {
   if (route === '/chat') return <Chat />;
   if (route === '/agents') return <Agents />;
   if (route === '/people') return <People />;
+  if (route === '/wordlist') return <Wordlist />;
   if (route === '/calendar') return <Calendar />;
   if (route === '/recordings') return <Home mode="meetings" />;
   if (route.startsWith('/chat/')) {

@@ -50,7 +50,7 @@ class NoteContextTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.summary = Path(self.tmp.name) / f"{STEM}_summary.md"
-        # Keep the developer's own glossary.txt out of these prompts.
+        # Keep the developer's own wordlist.txt out of these prompts.
         self.env = mock.patch.dict("os.environ", {"STENOAI_USER_DATA_DIR": self.tmp.name})
         self.env.start()
         self.profiles = mock.patch("src.config.get_config")
