@@ -396,12 +396,15 @@ def _meeting_context_for_note(summary_path, participants=None):
         except Exception as e:
             logger.debug(f"No confirmed speakers for the summary prompt: {type(e).__name__}")
         event = load_calendar_event(summary_path)
-        context = build_meeting_context(event, speakers, meeting_date_from_stem(stem))
+        from src.glossary import load_glossary
+        context = build_meeting_context(event, speakers, meeting_date_from_stem(stem),
+                                        glossary=load_glossary())
         if context is not None:
             # Counts only — names and invitation text stay out of the logs.
             logger.info(
                 f"Meeting context: calendar event={'yes' if event else 'no'}, "
-                f"{len(context.invitees)} invitees, {len(context.speakers)} speakers"
+                f"{len(context.invitees)} invitees, {len(context.speakers)} speakers, "
+                f"{len(context.glossary)} glossary terms"
             )
         return context
     except Exception as e:

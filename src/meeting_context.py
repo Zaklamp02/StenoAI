@@ -43,11 +43,14 @@ class MeetingContext:
     declined: list[str] = field(default_factory=list)
     speakers: list[str] = field(default_factory=list)
     invitation: Optional[str] = None
+    # The user's glossary (src.glossary.GlossaryEntry): words speech recognition
+    # tends to get wrong, with an optional note on what they mean.
+    glossary: list = field(default_factory=list)
 
     def has_details(self) -> bool:
         """True when there is more to say than the date alone."""
         return bool(self.title or self.organizer or self.recorder or self.invitees
-                    or self.speakers or self.invitation)
+                    or self.speakers or self.invitation or self.glossary)
 
     def render(self, max_chars: int) -> str:
         """The context block for a summary prompt, at most ``max_chars`` long.
@@ -56,8 +59,10 @@ class MeetingContext:
         Returns "" when nothing is known."""
         if not self.has_details() and not self.meeting_date:
             return ""
+        source = ("the calendar invitation, the confirmed speakers and the user's glossary"
+                  if self.glossary else "the calendar invitation and the confirmed speakers")
         header = (
-            "MEETING CONTEXT (from the calendar invitation and the confirmed speakers). "
+            f"MEETING CONTEXT (from {source}). "
             "Use it to understand the purpose of the meeting and to recognise and spell "
             "names correctly. It is not a record of what was said: only report topics, "
             "decisions and action items that appear in the transcript."
@@ -83,6 +88,11 @@ class MeetingContext:
             lines.append(f"Declined (not present): {_name_list(self.declined)}")
 
         block = _fit_lines(lines, max_chars)
+        # The glossary is short and curated, so it goes before the (often long)
+        # invitation text, but never takes more than half the budget.
+        glossary = self._glossary_block(min(max_chars - len(block) - 1, max_chars // 2))
+        if glossary:
+            block += "\n" + glossary
         if self.invitation:
             label = "\nInvitation / agenda:\n"
             room = max_chars - len(block) - len(label)
@@ -90,15 +100,34 @@ class MeetingContext:
                 block += label + _truncate(self.invitation.strip(), room)
         return block
 
+    def _glossary_block(self, room: int) -> str:
+        """The glossary as prompt lines within ``room`` chars, "" when there is
+        none or no useful part fits. Entries stay in file order, so the words
+        the user listed first survive a tight budget."""
+        if not self.glossary or room < 100:
+            return ""
+        lines = [
+            "Glossary (terms the speech recognition often mishears. When the transcript has a "
+            "similar-sounding word, use the note to judge whether this term was meant, and "
+            "spell it as listed. Do not add a term the transcript does not support):"
+        ]
+        for entry in self.glossary:
+            lines.append(f"- {entry.word}: {entry.note}" if entry.note else f"- {entry.word}")
+        return _fit_lines(lines, room)
+
     def vocabulary_prompt(self, max_chars: int = 400) -> str:
-        """Meeting title and participant names for a speech-to-text prompt, so
-        the engine spells them right. No English labels: a prompt's language
-        steers Whisper-style models, and most meetings are not in English.
+        """Meeting title, glossary words and participant names for a
+        speech-to-text prompt, so the engine spells them right. No English
+        labels: a prompt's language steers Whisper-style models, and most
+        meetings are not in English. Glossary words come before names (the user
+        chose them because they get misheard) and notes stay out of it.
         Mailbox-style names ("j.smith") are left out. "" when nothing is known."""
         names = [n for n in _dedupe(([self.recorder] if self.recorder else []) + self.speakers
                                     + self.invitees + ([self.organizer] if self.organizer else []))
                  if not re.search(r"[@._\d]", n)]
-        parts = ([_one_line(self.title, 120)] if self.title else []) + names
+        words = _dedupe([_one_line(e.word, 80) for e in self.glossary])
+        names = [n for n in names if n.casefold() not in {w.casefold() for w in words}]
+        parts = ([_one_line(self.title, 120)] if self.title else []) + words + names
         prompt = ""
         for i, part in enumerate(parts):
             sep = "" if i == 0 else (". " if i == 1 and self.title else ", ")
@@ -122,7 +151,21 @@ class MeetingContext:
         line = " ".join(parts)
         if len(line) > max_chars:
             line = _truncate(line, max_chars)
-        return line if len(line) <= max_chars else ""
+        if len(line) > max_chars:
+            return ""
+        # Glossary words (no notes) with whatever room is left, in file order.
+        if self.glossary:
+            prefix = (line + " " if line else "") + "Glossary:"
+            shown = ""
+            for entry in self.glossary:
+                word = _one_line(entry.word, 80)
+                candidate = f"{shown}, {word}" if shown else f" {word}"
+                if len(prefix) + len(candidate) + 1 > max_chars:
+                    break
+                shown = candidate
+            if shown:
+                line = prefix + shown + "."
+        return line
 
 
 def calendar_sidecar_path(summary_path) -> Path:
@@ -162,11 +205,14 @@ def meeting_date_from_stem(stem: str) -> Optional[str]:
 
 def build_meeting_context(event: Optional[dict] = None,
                           speakers: Optional[list] = None,
-                          meeting_date: Optional[str] = None) -> Optional[MeetingContext]:
-    """Combine a calendar event (sidecar shape), confirmed speaker names and a
-    fallback meeting date. None when there is nothing to tell the model."""
+                          meeting_date: Optional[str] = None,
+                          glossary: Optional[list] = None) -> Optional[MeetingContext]:
+    """Combine a calendar event (sidecar shape), confirmed speaker names, a
+    fallback meeting date and the user's glossary (src.glossary entries).
+    None when there is nothing to tell the model."""
     ctx = MeetingContext(speakers=_dedupe([str(s) for s in (speakers or []) if s]))
     ctx.meeting_date = meeting_date
+    ctx.glossary = list(glossary or [])
 
     if isinstance(event, dict):
         title = (event.get("title") or "").strip()
