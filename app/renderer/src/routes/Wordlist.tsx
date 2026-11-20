@@ -4,8 +4,10 @@ import { t } from '@/i18n';
 import { MeetingsShell } from '@/components/MeetingsShell';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { usePersonProfiles } from '@/hooks/useSpeakerSuggestions';
 import { useSaveWordlist, useWordlist } from '@/hooks/useWordlist';
 import type { WordlistEntry } from '@/lib/ipc';
+import { cn } from '@/lib/utils';
 
 /** Draft rows carry a stable id so editing or removing a row never remounts its neighbours. */
 interface DraftRow extends WordlistEntry {
@@ -23,6 +25,14 @@ const fromRows = (rows: DraftRow[]): WordlistEntry[] =>
 export function Wordlist() {
   const wordlist = useWordlist();
   const save = useSaveWordlist();
+  const profiles = usePersonProfiles();
+  const people = React.useMemo(
+    () =>
+      [...new Set((profiles.data ?? []).map((profile) => profile.display_name.trim()).filter(Boolean))].sort(
+        (a, b) => a.localeCompare(b),
+      ),
+    [profiles.data],
+  );
   const [rows, setRows] = React.useState<DraftRow[]>([]);
   const [dirty, setDirty] = React.useState(false);
   const loaded = React.useRef(false);
@@ -69,17 +79,32 @@ export function Wordlist() {
           </div>
         ) : (
           <div data-testid="wordlist-page">
-            {wordlist.isSuccess && rows.length === 0 && (
-              <div className="pb-4 text-[13px]" style={{ color: 'var(--fg-2)' }} data-testid="wordlist-empty">
-                {t('wordlist.empty')}
+            {/* One list, one row per word: the word and its note belong together. */}
+            <div className="overflow-hidden rounded-md border border-border">
+              <div
+                className="flex items-center gap-3 border-b border-border px-3 py-2 text-[11px] font-medium uppercase tracking-wide"
+                style={{ color: 'var(--fg-3, var(--fg-2))' }}
+              >
+                <span className="w-[200px] shrink-0">{t('wordlist.word_label')}</span>
+                <span className="flex-1">{t('wordlist.note_label')}</span>
+                <span className="size-8 shrink-0" aria-hidden />
               </div>
-            )}
 
-            <div className="flex flex-col gap-2">
+              {wordlist.isSuccess && rows.length === 0 && (
+                <div className="px-3 py-4 text-[13px]" style={{ color: 'var(--fg-2)' }} data-testid="wordlist-empty">
+                  {t('wordlist.empty')}
+                </div>
+              )}
+
               {rows.map((row, index) => (
-                <div key={row.id} className="flex items-center gap-2" data-testid={`wordlist-row-${index}`}>
+                <div
+                  key={row.id}
+                  className="group flex items-center gap-3 border-b border-border px-3 py-1 transition-colors hover:bg-muted/40 focus-within:bg-muted/40"
+                  data-testid={`wordlist-row-${index}`}
+                >
                   <Input
-                    className="w-[200px] shrink-0"
+                    variant="inherit"
+                    className="h-8 w-[200px] shrink-0 rounded-sm text-sm font-medium"
                     value={row.word}
                     placeholder={t('wordlist.word_placeholder')}
                     aria-label={t('wordlist.word_label')}
@@ -87,7 +112,9 @@ export function Wordlist() {
                     onChange={(event) => update(row.id, { word: event.target.value })}
                   />
                   <Input
-                    className="min-w-0 flex-1"
+                    variant="inherit"
+                    className="h-8 min-w-0 flex-1 rounded-sm text-sm"
+                    style={{ color: 'var(--fg-2)' }}
                     value={row.note}
                     placeholder={t('wordlist.note_placeholder')}
                     aria-label={t('wordlist.note_label')}
@@ -97,6 +124,7 @@ export function Wordlist() {
                   <Button
                     variant="ghost"
                     size="icon"
+                    className="size-8 shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100"
                     aria-label={t('wordlist.remove_label', { word: row.word || '…' })}
                     onClick={() => edit(rows.filter((r) => r.id !== row.id))}
                   >
@@ -104,18 +132,20 @@ export function Wordlist() {
                   </Button>
                 </div>
               ))}
-            </div>
 
-            <div className="mt-4 flex items-center gap-3">
-              <Button
-                variant="outline"
-                size="sm"
+              <button
+                type="button"
+                className="flex w-full items-center gap-2 px-3 py-2 text-left text-[13px] transition-colors hover:bg-muted/40"
+                style={{ color: 'var(--fg-2)' }}
                 onClick={() => edit([...rows, { id: nextRowId++, word: '', note: '' }])}
                 data-testid="wordlist-add"
               >
-                <Plus className="mr-1 size-3.5" />
+                <Plus className="size-3.5" />
                 {t('wordlist.add')}
-              </Button>
+              </button>
+            </div>
+
+            <div className="mt-4 flex items-center gap-3">
               <Button
                 size="sm"
                 disabled={!dirty || save.isPending}
@@ -132,6 +162,30 @@ export function Wordlist() {
                     : ''}
               </span>
             </div>
+
+            {people.length > 0 && (
+              <section className="mt-10" data-testid="wordlist-people">
+                <h2 className="text-sm font-medium">{t('wordlist.people_title')}</h2>
+                <p className="mt-1 mb-3 max-w-[580px] text-[13px] leading-relaxed" style={{ color: 'var(--fg-2)' }}>
+                  {t('wordlist.people_description')}
+                </p>
+                {/* Shaded and read-only: managed on the People page. */}
+                <ul className="overflow-hidden rounded-md bg-muted/50">
+                  {people.map((name, index) => (
+                    <li
+                      key={name}
+                      className={cn(
+                        'px-3 py-2 text-sm',
+                        index > 0 && 'border-t border-border/60',
+                      )}
+                      style={{ color: 'var(--fg-2)' }}
+                    >
+                      {name}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
           </div>
         )}
       </div>

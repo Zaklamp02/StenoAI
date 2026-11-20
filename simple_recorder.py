@@ -389,22 +389,26 @@ def _meeting_context_for_note(summary_path, participants=None):
         name = summary_path.name
         stem = name[:-len('_summary.md')] if name.endswith('_summary.md') else summary_path.stem
         speakers = [p for p in (participants or []) if isinstance(p, str)]
+        people = []
         try:
             from src.config import get_config
             from src.speaker_suggestions import confirmed_participant_names
-            speakers += confirmed_participant_names(stem, get_config().get_person_profiles())
+            profiles = get_config().get_person_profiles()
+            speakers += confirmed_participant_names(stem, profiles)
+            people = [str(p["display_name"]).strip() for p in profiles
+                      if isinstance(p, dict) and str(p.get("display_name") or "").strip()]
         except Exception as e:
             logger.debug(f"No confirmed speakers for the summary prompt: {type(e).__name__}")
         event = load_calendar_event(summary_path)
         from src.wordlist import load_wordlist
         context = build_meeting_context(event, speakers, meeting_date_from_stem(stem),
-                                        wordlist=load_wordlist())
+                                        wordlist=load_wordlist(), people=people)
         if context is not None:
             # Counts only — names and invitation text stay out of the logs.
             logger.info(
                 f"Meeting context: calendar event={'yes' if event else 'no'}, "
                 f"{len(context.invitees)} invitees, {len(context.speakers)} speakers, "
-                f"{len(context.wordlist)} word-list terms"
+                f"{len(context.wordlist)} word-list terms, {len(context.people)} known people"
             )
         return context
     except Exception as e:

@@ -77,7 +77,9 @@ class NoteContextTests(unittest.TestCase):
                          "piet.jansen", "Recorded by: Sam Recorder", "Bram Spreker",
                          "Joke Notitie", "USER NOTES", NOTES, "2026-10-15"):
             self.assertIn(expected, prompt)
-        self.assertNotIn("Other Meeting", prompt)
+        # Everyone the user has named is a keyword, whichever meeting they were in.
+        self.assertIn("People the user knows", prompt)
+        self.assertIn("Other Meeting", prompt)
         # Context comes before the transcript, which is unchanged.
         self.assertLess(prompt.index("MEETING CONTEXT"), prompt.index("TRANSCRIPT:"))
         self.assertIn(TRANSCRIPT, prompt)

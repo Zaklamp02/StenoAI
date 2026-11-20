@@ -139,6 +139,45 @@ class WordlistPromptTests(unittest.TestCase):
         self.assertNotIn("Word list", ctx.names_line(400))
 
 
+class KnownPeopleTests(unittest.TestCase):
+    PEOPLE = ["Jettie Boersma", "Matthijs Stam", "Bram Spreker"]
+
+    def test_people_alone_make_a_context_and_reach_the_summary_prompt(self):
+        ctx = build_meeting_context(None, [], None, people=self.PEOPLE)
+        self.assertIsNotNone(ctx)
+        text = ctx.render(2000)
+        self.assertIn("People the user knows", text)
+        self.assertIn("Jettie Boersma, Matthijs Stam, Bram Spreker", text)
+        self.assertNotIn("Word list (", text)
+
+    def test_people_come_after_the_users_own_words(self):
+        ctx = build_meeting_context(None, [], None, wordlist=parse_wordlist(SAMPLE), people=self.PEOPLE)
+        text = ctx.render(3000)
+        self.assertLess(text.index("- RAGAS"), text.index("People the user knows"))
+
+    def test_speech_prompt_lists_people_last_and_without_repeats(self):
+        ctx = build_meeting_context(synthetic_event(), ["Bram Spreker"], people=self.PEOPLE + ["Anna de Vries"],
+                                    wordlist=parse_wordlist(SAMPLE))
+        prompt = ctx.vocabulary_prompt(400)
+        self.assertEqual(prompt.count("Anna de Vries"), 1)
+        self.assertEqual(prompt.count("Bram Spreker"), 1)
+        self.assertLess(prompt.index("Anna de Vries"), prompt.index("Jettie Boersma"))
+        self.assertLess(prompt.index("RAGAS"), prompt.index("Jettie Boersma"))
+
+    def test_a_short_speech_prompt_keeps_meeting_names_over_other_people(self):
+        ctx = build_meeting_context(synthetic_event(), people=["Zed Unrelated"])
+        self.assertNotIn("Zed", ctx.vocabulary_prompt(46))
+        self.assertIn("Sam Recorder", ctx.vocabulary_prompt(46))
+
+    def test_people_are_capped(self):
+        ctx = build_meeting_context(None, [], None, people=[f"Person {i}" for i in range(500)])
+        self.assertEqual(len(ctx.people), 60)
+
+    def test_email_like_names_stay_out_of_the_speech_prompt(self):
+        ctx = build_meeting_context(None, [], None, people=["anna@example.com", "Piet Jansen"])
+        self.assertEqual(ctx.vocabulary_prompt(), "Piet Jansen.")
+
+
 class NoteContextWordlistTests(unittest.TestCase):
     """simple_recorder._meeting_context_for_note picks the file up from the user data dir."""
 
