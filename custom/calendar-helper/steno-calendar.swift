@@ -122,6 +122,7 @@ func eventDict(_ event: EKEvent) -> [String: Any] {
         "title": event.title ?? "No title",
         "is_all_day": event.isAllDay,
         "calendar": event.calendar.title,
+        "calendar_id": event.calendar.calendarIdentifier,
     ]
     // All-day events use date-only strings, like Google's, so the "in a
     // meeting now" matcher skips them.

@@ -412,7 +412,20 @@ function getOutputDir() {
 }
 
 let mainWindow;
-let notificationWindow;
+const notificationWindows = new Set();
+const NOTIFICATION_WIDTH = 400;
+const NOTIFICATION_HEIGHT = 70;
+
+function notificationBounds(index) {
+  const { workArea } = require('electron').screen.getPrimaryDisplay();
+  const rows = Math.max(1, Math.floor((workArea.height - 1) / NOTIFICATION_HEIGHT));
+  return {
+    x: workArea.x + workArea.width - 25 - (1 + Math.floor(index / rows)) * NOTIFICATION_WIDTH,
+    y: workArea.y + 1 + (index % rows) * NOTIFICATION_HEIGHT,
+    width: NOTIFICATION_WIDTH,
+    height: NOTIFICATION_HEIGHT,
+  };
+}
 
 // ── Custom notification toast ────────────────────────────────────────────────
 // Drop-in replacement for Electron's `Notification` that renders our OWN
@@ -433,9 +446,8 @@ let notificationWindow;
 //   'close'  — the toast went away by ANY means (body/action click-through, the
 //              X button, the 15s auto-close, or being superseded)
 //
-// Single-toast semantics: only one toast window exists at a time; showing a new
-// one supersedes (closes) the current one — matching the pre-existing
-// pre-meeting toast.
+// Scheduled meetings each get a visible toast even when they start together.
+// A generic toast supersedes the previous generic toast.
 //
 // Cross-platform: the window options (transparent, alwaysOnTop, skipTaskbar,
 // focusable:false, hasShadow:false, positioned top-right via workArea) and the
@@ -466,27 +478,14 @@ class Notification extends EventEmitter {
   }
 
   show() {
-    // Supersede any current toast (single-toast semantics).
-    if (notificationWindow && !notificationWindow.isDestroyed()) {
-      notificationWindow.close();
+    if (!this.payload.premeeting) {
+      for (const win of notificationWindows) {
+        if (!win._activeCustomNotification.payload.premeeting) win.close();
+      }
     }
 
-    const { screen } = require('electron');
-    const primaryDisplay = screen.getPrimaryDisplay();
-    const { width } = primaryDisplay.workAreaSize;
-    const { x, y } = primaryDisplay.workArea;
-
-    // Capture the window in a local `win` so the ready-to-show / closed
-    // closures below always reference THIS toast's window — never a later one
-    // that superseded it via the module-level `notificationWindow`. Reading the
-    // module-level var inside those closures was the original closure bug: a
-    // fast-following toast reassigned it, and the earlier toast's timers/handlers
-    // then acted on the wrong window (closing the new toast, leaking the old).
     const win = new BrowserWindow({
-      width: 400,
-      height: 70,
-      x: x + width - 425,
-      y: y + 1,
+      ...notificationBounds(notificationWindows.size),
       // Create HIDDEN and only ever show via showInactive() in ready-to-show
       // below. Without this, `show` defaults to true, so the constructor shows
       // the window with the *activating* show() — which brings the whole app to
@@ -515,16 +514,12 @@ class Notification extends EventEmitter {
         preload: path.join(__dirname, 'preload.js'),
       },
     });
-    notificationWindow = win;
+    notificationWindows.add(win);
     // Deny window.open + block foreign navigation on the toast window too, so the
     // security guards cover EVERY BrowserWindow (#377). allowExternalLinks lets a
     // Join/meeting link route out via shell.openExternal.
     hardenWindow(win, { allowExternalLinks: true });
     win._activeCustomNotification = this;
-    // Also pin the window to the notification instance so a handler bound to
-    // THIS notif (e.g. the pre-meeting 'close' dismissal-telemetry handler) can
-    // read its OWN window's flags rather than the module-level `notificationWindow`,
-    // which a superseding toast reassigns out from under a not-yet-fired 'close'.
     this._window = win;
     // Set true by close-notification-window / the action+body IPC handlers.
     // Scoped to this window instance (not a module-level flag) so a superseding
@@ -538,13 +533,18 @@ class Notification extends EventEmitter {
     win.loadFile(rendererDist, { hash: '/notification' });
 
     let autoCloseTimer;
-    // Registered immediately (not inside ready-to-show) so a toast superseded
-    // BEFORE it finishes loading still emits 'close' and clears the module-level
-    // ref — the auto-close timer simply hasn't been armed yet in that case.
+    // A toast can close before it finishes loading, so register this immediately.
     win.on('closed', () => {
       if (autoCloseTimer) clearTimeout(autoCloseTimer);
+      notificationWindows.delete(win);
+      if (!isQuitting) {
+        let index = 0;
+        for (const remaining of notificationWindows) {
+          const { x, y } = notificationBounds(index++);
+          remaining.setPosition(x, y);
+        }
+      }
       this.emit('close');
-      if (notificationWindow === win) notificationWindow = null;
     });
 
     win.once('ready-to-show', () => {
@@ -562,15 +562,7 @@ class Notification extends EventEmitter {
   }
 
   close() {
-    // Only act if we're still the active toast — a superseded toast's window is
-    // already gone, so this is a harmless no-op in that case.
-    if (
-      notificationWindow &&
-      notificationWindow._activeCustomNotification === this &&
-      !notificationWindow.isDestroyed()
-    ) {
-      notificationWindow.close();
-    }
+    if (this._window && !this._window.isDestroyed()) this._window.close();
   }
 
   static isSupported() {
@@ -2316,10 +2308,8 @@ if (!gotSingleInstanceLock) {
     scheduleReleaseChecks();
     setupAutoMeetingDetector();
     setupDevNotificationTriggers();
-    // Pre-meeting heads-up scheduler (calendar-time based). Skipped under E2E —
-    // tests drive the show-premeeting-notification IPC seam directly; this would
-    // otherwise start a background calendar poll.
-    if (!IS_E2E) startPreMeetingScheduler();
+    // E2E runs the scheduler only when the spec provides a fake calendar.
+    if (!IS_E2E || process.env.STENOAI_E2E_CALENDAR_EVENTS) startPreMeetingScheduler();
 
     // Hard lock: reconcile ai_provider with the org session once at startup
     // (belt-and-braces for tray-only starts; the sidebar's org-status call
@@ -12984,11 +12974,11 @@ async function getCalendarEventForNow(timeoutMs = 1500) {
 // clicking it focuses Steno. INDEPENDENT of auto-detect (which is mic-based and
 // prompts to record): this is calendar-time based and only focuses — never
 // records — so there's no recording conflict. Suppressed for a meeting we're
-// already recording (matched by calendar event id).
+// already recording (matched by title).
 const PREMEETING_LEAD_MS = 2 * 60 * 1000;          // fire this long before start
 const PREMEETING_RESCHEDULE_MS = 10 * 60 * 1000;   // re-poll the calendar this often
-const premeetingTimers = new Map();                // eventId -> setTimeout handle
-const premeetingFiredIds = new Set();              // ids already fired this app session
+const premeetingTimers = new Map();                // occurrence key -> timer
+const premeetingFiredKeys = new Set();
 let premeetingRescheduleTimer = null;
 
 // Fetch upcoming events from whichever provider is connected (mirrors
@@ -13001,6 +12991,13 @@ let premeetingRescheduleTimer = null;
 const SCHEDULER_FETCH_FAILED = Symbol('scheduler-fetch-failed');
 
 async function fetchCalendarEventsForScheduler(timeoutMs = 4000) {
+  if (IS_E2E && process.env.STENOAI_E2E_CALENDAR_EVENTS) {
+    const now = Date.now();
+    return JSON.parse(process.env.STENOAI_E2E_CALENDAR_EVENTS).map(({ remindInMs, ...event }) => ({
+      start: new Date(now + PREMEETING_LEAD_MS + remindInMs).toISOString(),
+      ...event,
+    }));
+  }
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -13097,12 +13094,15 @@ function isPremeetingEligible(e, nowMs) {
   return isFinite(startMs) && startMs > nowMs;
 }
 
+function premeetingOccurrenceKey(event) {
+  // EventKit external identifiers can be shared across calendars and across
+  // occurrences of a recurring event.
+  return JSON.stringify([event.calendar_id ?? '', event.id, Date.parse(event.start)]);
+}
+
 // The single fire path, shared by the armed timer and the
 // show-premeeting-notification test seam. Returns whether the banner was shown.
-// No internal firedIds dedupe (the scheduler owns that, skipping already-fired
-// ids on re-poll) so the seam can drive it repeatedly in tests.
 async function firePreMeetingNotification(event) {
-  premeetingTimers.delete(event.id);
   // Gate: the dedicated "Scheduled meetings" toggle — independent of the
   // "Post meeting notifications" master switch (see premeetingNotificationsEnabled).
   if (!(await premeetingNotificationsEnabled())) return false;
@@ -13137,18 +13137,8 @@ async function firePreMeetingNotification(event) {
   notif.payload.attendees = event.attendees
     ? event.attendees.map((a) => a.name || a.email).join(', ')
     : '';
-  // Only count a PASSIVE dismiss here (15s auto-close or being superseded). An
-  // active click/X-dismiss is tracked by the renderer, which also flags
-  // _analyticsInteracted via close-notification-window — so skip it here to
-  // avoid double-counting. This is the same split the old createNotificationWindow
-  // used, preserved verbatim.
-  //
-  // Read THIS notif's own window (notif._window), never the module-level
-  // `notificationWindow`: when this toast is superseded, the successor reassigns
-  // `notificationWindow` (and resets its `_analyticsInteracted` to false) before
-  // this 'close' fires, so reading the module-level var would attribute this
-  // toast's dismissal to the NEXT toast's interaction flag — dropping or
-  // duplicating the dismiss. The per-instance window keeps the flag correct.
+  // The renderer tracks clicks and explicit dismissals, flagging the window
+  // via close-notification-window so we only count passive dismissals here.
   notif.on('close', () => {
     if (!notif._window || !notif._window._analyticsInteracted) {
       trackEvent('notification_dismissed', { type: 'premeeting' });
@@ -13157,20 +13147,20 @@ async function firePreMeetingNotification(event) {
   notif.show();
   trackEvent('notification_shown', { type: 'premeeting' });
 
-  // Mark fired only after we've actually shown it, so an unshowable notif
-  // (no OS support) isn't permanently skipped by the scheduler's dedupe.
-  premeetingFiredIds.add(event.id);
   return true;
 }
 
-// Renderer → main: the active toast was closed by an explicit user action (a
-// Join/body tap, an action button, or the X). Flags _analyticsInteracted so the
-// pre-meeting path doesn't ALSO count a passive dismiss for the same toast, then
-// closes the window (which fires the notification's 'close' event).
-ipcMain.handle('close-notification-window', () => {
-  if (notificationWindow && !notificationWindow.isDestroyed()) {
-    notificationWindow._analyticsInteracted = true;
-    notificationWindow.close();
+function notificationWindowFor(sender) {
+  const win = BrowserWindow.fromWebContents(sender);
+  return notificationWindows.has(win) ? win : null;
+}
+
+// Route interactions to the window that sent them, since several toasts may be open.
+ipcMain.handle('close-notification-window', (event) => {
+  const win = notificationWindowFor(event.sender);
+  if (win) {
+    win._analyticsInteracted = true;
+    win.close();
   }
 });
 
@@ -13178,11 +13168,12 @@ ipcMain.handle('close-notification-window', () => {
 // toast. Re-emit as the notification's 'action' event (with the button index,
 // matching Electron's Notification 'action' signature) so the call site's
 // existing `.on('action', ...)` handler + trackNotificationLifecycle both fire.
-ipcMain.on('notification-action-clicked', (_event, { actionId, notifId } = {}) => {
-  if (notificationWindow && !notificationWindow.isDestroyed()) {
-    const notif = notificationWindow._activeCustomNotification;
-    if (notif && notif.payload.id === notifId) {
-      notificationWindow._analyticsInteracted = true;
+ipcMain.on('notification-action-clicked', (event, { actionId, notifId } = {}) => {
+  const win = notificationWindowFor(event.sender);
+  if (win) {
+    const notif = win._activeCustomNotification;
+    if (notif.payload.id === notifId) {
+      win._analyticsInteracted = true;
       const index = notif.payload.actions.findIndex((a) => a.id === actionId);
       notif.emit('action', {}, index);
     }
@@ -13192,11 +13183,12 @@ ipcMain.on('notification-action-clicked', (_event, { actionId, notifId } = {}) =
 // Renderer → main: the body of the generic toast was tapped. Re-emit as the
 // notification's 'click' event so the call site's `.on('click', ...)` handler +
 // trackNotificationLifecycle both fire.
-ipcMain.on('notification-body-clicked', (_event, { notifId } = {}) => {
-  if (notificationWindow && !notificationWindow.isDestroyed()) {
-    const notif = notificationWindow._activeCustomNotification;
-    if (notif && notif.payload.id === notifId) {
-      notificationWindow._analyticsInteracted = true;
+ipcMain.on('notification-body-clicked', (event, { notifId } = {}) => {
+  const win = notificationWindowFor(event.sender);
+  if (win) {
+    const notif = win._activeCustomNotification;
+    if (notif.payload.id === notifId) {
+      win._analyticsInteracted = true;
       notif.emit('click');
     }
   }
@@ -13252,25 +13244,21 @@ async function schedulePreMeetingNotificationsImpl() {
     return;
   }
   const nowMs = Date.now();
-  // Forget fired ids that are no longer a just-fired occurrence: pruned if the
-  // event dropped out of the fetch (cancelled / rolled past the window) OR its
-  // start is now in the future again (a recurring meeting reusing the same id —
-  // re-firing in the pre-start gap is already prevented by the delay<=0 guard
-  // below). Keeps the Set bounded across a long-running session.
-  const startById = new Map(events.map((e) => [e.id, new Date(e.start).getTime()]));
-  for (const id of premeetingFiredIds) {
-    const startMs = startById.get(id);
-    if (startMs === undefined || (isFinite(startMs) && startMs > nowMs)) {
-      premeetingFiredIds.delete(id);
-    }
+  const upcomingKeys = new Set(events.filter((e) => isPremeetingEligible(e, nowMs)).map(premeetingOccurrenceKey));
+  for (const key of premeetingFiredKeys) {
+    if (!upcomingKeys.has(key)) premeetingFiredKeys.delete(key);
   }
   clearPreMeetingTimers();
   for (const e of events) {
     if (!isPremeetingEligible(e, nowMs)) continue;
-    if (premeetingFiredIds.has(e.id)) continue;
+    const key = premeetingOccurrenceKey(e);
+    if (premeetingFiredKeys.has(key) || premeetingTimers.has(key)) continue;
     const delay = new Date(e.start).getTime() - PREMEETING_LEAD_MS - nowMs;
     if (delay <= 0) continue; // already within the lead window — don't backfire
-    premeetingTimers.set(e.id, setTimeout(() => { void firePreMeetingNotification(e); }, delay));
+    premeetingTimers.set(key, setTimeout(async () => {
+      premeetingTimers.delete(key);
+      if (await firePreMeetingNotification(e)) premeetingFiredKeys.add(key);
+    }, delay));
   }
   sendDebugLog(`[premeeting] armed ${premeetingTimers.size} notification(s)`);
 }
