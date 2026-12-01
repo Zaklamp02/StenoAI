@@ -97,9 +97,10 @@ test('pre-meeting notification is suppressed for the meeting being recorded (nam
 test('scheduled reminders stay visible for overlapping calendars and repeated event IDs', async ({
   launchApp,
 }) => {
-  const personal = { id: 'shared-id', calendar_id: 'personal', title: 'Personal appointment', remindInMs: 3000 };
+  // The scheduler reads settings from a fresh backend process before arming.
+  const personal = { id: 'shared-id', calendar_id: 'personal', title: 'Personal appointment', remindInMs: 8000 };
   const work = { ...personal, calendar_id: 'work', title: 'Work appointment' };
-  const next = { ...work, title: 'Next work appointment', remindInMs: 4000 };
+  const next = { ...work, title: 'Next work appointment', remindInMs: 9000 };
   const { app } = await launchApp({
     env: { STENOAI_E2E_CALENDAR_EVENTS: JSON.stringify([personal, work, next, work]) },
   });
