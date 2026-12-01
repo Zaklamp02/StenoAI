@@ -101,16 +101,10 @@ def _load_model(model_id: str) -> tuple[Any, Any]:
         cached = _MODEL_CACHE.get(model_id)
         if cached is not None:
             return cached
-        # Force offline resolution when the model is already cached so this
-        # load makes no HuggingFace Hub network call. MUST run before onnx-asr
-        # (and thus huggingface_hub) is imported — HF_HUB_OFFLINE is read at
-        # import time. Gated on is_installed inside, so a fresh download is
-        # left online.
-        from src.parakeet_models import disable_implicit_hf_token, maybe_enable_offline
-        maybe_enable_offline(model_id)
-        # Public model — never send an inherited HF token, which would 401 the
-        # anonymous fetch. Must precede the onnx-asr import (hub reads the flag
-        # at import time), same as maybe_enable_offline.
+        from src.parakeet_models import cached_snapshot, disable_implicit_hf_token
+
+        snapshot = cached_snapshot(model_id)
+        # Public model: avoid an implicit token if a download is needed.
         disable_implicit_hf_token()
         try:
             import onnx_asr
@@ -122,6 +116,7 @@ def _load_model(model_id: str) -> tuple[Any, Any]:
         logger.info("Loading Parakeet (ONNX) model: %s [int8, CPU]", model_id)
         text_model = onnx_asr.load_model(
             _ONNX_ASR_ALIAS,
+            snapshot,
             quantization=_QUANTIZATION,
             providers=["CPUExecutionProvider"],
         )

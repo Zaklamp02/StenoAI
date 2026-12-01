@@ -8,15 +8,43 @@ the MLX path and that we wrote by hand), timestamp shape normalisation,
 and the empty-result envelope. Those bugs would silently corrupt the
 batch transcript shape if they regressed.
 """
+import os
+import sys
 import tempfile
 import unittest
 import wave
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 import numpy as np
 
 from src import _parakeet_onnx as onnx_backend
+from src import parakeet_models
+
+
+class LoadCachedModelTests(unittest.TestCase):
+    def test_loads_complete_commit_snapshot_directly(self):
+        model_id = onnx_backend.DEFAULT_MODEL_ID
+        fake_runtime = SimpleNamespace(load_model=Mock())
+        with (
+            tempfile.TemporaryDirectory() as cache,
+            patch.dict(os.environ, {"HF_HUB_CACHE": cache}),
+            patch.dict(sys.modules, {"onnx_asr": fake_runtime}),
+            patch.object(onnx_backend, "_MODEL_CACHE", {}),
+        ):
+            snapshot = parakeet_models._hf_cache_dir_for(model_id) / "snapshots" / "pinned"
+            snapshot.mkdir(parents=True)
+            for name in parakeet_models._REQUIRED_SNAPSHOT_FILES[model_id]:
+                (snapshot / name).write_bytes(b"fixture")
+
+            onnx_backend.ensure_loaded(model_id)
+            fake_runtime.load_model.assert_called_once_with(
+                onnx_backend._ONNX_ASR_ALIAS,
+                snapshot,
+                quantization="int8",
+                providers=["CPUExecutionProvider"],
+            )
 
 
 class GroupTokensIntoSentencesTests(unittest.TestCase):

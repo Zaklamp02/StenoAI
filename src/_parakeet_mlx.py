@@ -137,16 +137,10 @@ def _load_model(model_id: str):
         cached = _MODEL_CACHE.get(model_id)
         if cached is not None:
             return cached
-        # Force offline resolution when the model is already cached so this
-        # load makes no HuggingFace Hub network call. MUST run before the hub
-        # is imported transitively by parakeet-mlx — huggingface_hub reads
-        # HF_HUB_OFFLINE at import time. Gated on is_installed inside, so a
-        # fresh download is left online.
-        from src.parakeet_models import disable_implicit_hf_token, maybe_enable_offline
-        maybe_enable_offline(model_id)
-        # Public model — never send an inherited HF token, which would 401 the
-        # anonymous fetch. Must precede the parakeet-mlx import (hub reads the
-        # flag at import time), same as maybe_enable_offline.
+        from src.parakeet_models import cached_snapshot, disable_implicit_hf_token
+
+        snapshot = cached_snapshot(model_id)
+        # Public model: avoid an implicit token if a download is needed.
         disable_implicit_hf_token()
         try:
             from parakeet_mlx import from_pretrained
@@ -166,7 +160,7 @@ def _load_model(model_id: str):
                 "names mlx or its metallib, the bundled mlx build is at fault."
             ) from e
         logger.info("Loading Parakeet model: %s", model_id)
-        model = from_pretrained(model_id)
+        model = from_pretrained(str(snapshot.absolute()) if snapshot is not None else model_id)
         # After the load, not before. The limit governs only retained-free
         # buffers, so it could not constrain the load either way; putting it
         # here just keeps from_pretrained's one-off transients out of the
