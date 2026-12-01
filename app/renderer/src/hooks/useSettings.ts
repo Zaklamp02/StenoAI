@@ -1,3 +1,4 @@
+import * as React from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ipc, type ProcessingPowerPolicy, type TelemetryToggleSource } from '@/lib/ipc';
 import { unwrap } from '@/lib/result';
@@ -20,6 +21,7 @@ export const settingsKeys = {
   microphone: () => [...settingsKeys.all, 'microphone'] as const,
   storagePath: () => [...settingsKeys.all, 'storagePath'] as const,
   appVersion: () => [...settingsKeys.all, 'appVersion'] as const,
+  latestRelease: () => [...settingsKeys.all, 'latestRelease'] as const,
   userName: () => [...settingsKeys.all, 'userName'] as const,
   // Previously spelled inline at both the query and the mutation. The optimistic
   // write below only works if the two use the identical key, so they get a
@@ -352,6 +354,22 @@ export function useAppVersion() {
     queryFn: async () => unwrap(await ipc().app.getVersion()),
     staleTime: Infinity,
   });
+}
+
+/**
+ * The newer stable release found by the background check, or null. Not tied to
+ * the dismissable update pill, so a badge built on it stays until the user
+ * updates. Re-read when the check announces a release.
+ */
+export function useLatestRelease() {
+  const query = useQuery({
+    queryKey: settingsKeys.latestRelease(),
+    queryFn: async () => unwrap(await ipc().updates.getLatestRelease()).release,
+    staleTime: 60_000,
+  });
+  const { refetch } = query;
+  React.useEffect(() => ipc().on.releaseAvailable(() => void refetch()), [refetch]);
+  return query;
 }
 
 export function useClearSystemState() {

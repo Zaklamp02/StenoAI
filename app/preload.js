@@ -424,6 +424,7 @@ const stenoai = {
     getStatus: () => invoke('get-update-status'),
     openReleasePage: (url) => invoke('open-release-page', url),
     getReleaseNotice: () => invoke('get-release-notice'),
+    getLatestRelease: () => invoke('get-latest-release'),
     dismissReleaseNotice: (version) => invoke('dismiss-release-notice', version),
     install: () => send('install-update'),
     download: () => invoke('download-update'),
