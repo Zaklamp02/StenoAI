@@ -29,7 +29,8 @@ test('setup.check returns a coherent allGood + checks contract on a clean profil
 
   const res = await page.evaluate(() => (window as StenoWindow).stenoai.setup.check());
 
-  expect(res.success).toBe(true);
+  // The message names the backend's own error, so a CI failure says why.
+  expect(res.success, res.error).toBe(true);
   // allGood is a boolean verdict (its value is host-dependent — a CI runner
   // without the LLM model reports false — so we assert the type, not the value).
   expect(typeof res.allGood).toBe('boolean');

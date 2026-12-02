@@ -130,6 +130,15 @@ class ObsidianSyncTests(unittest.TestCase):
         self.assertIn('note: "[[', archived)
         self.assertNotIn('note: "[[StenoAI/', archived)
 
+    def test_archive_paths_match_with_windows_separators(self):
+        # os.path.relpath yields backslashes on Windows; the archive folders are
+        # configured with forward slashes, and both must read as archived.
+        for rel in ('Archive/StenoAI/Transcripts/a.md', 'Archive\\StenoAI\\Transcripts\\a.md',
+                    'Archive\\StenoAI\\Meeting notes\\a.md'):
+            self.assertTrue(sync.in_archive(self.cfg, rel), rel)
+        for rel in ('StenoAI/Transcripts/a.md', 'StenoAI\\Transcripts\\a.md', 'Archive/Other/a.md'):
+            self.assertFalse(sync.in_archive(self.cfg, rel), rel)
+
     def test_a_flipping_source_never_stacks_copies_of_earlier_exports(self):
         exports = []
         for version in range(5):

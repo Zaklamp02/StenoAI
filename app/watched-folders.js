@@ -303,7 +303,10 @@ function createWatchedFolders({
     for (const dir of forbiddenDirs()) {
       if (!dir) continue;
       let forbidden = path.resolve(dir);
-      try { forbidden = fs.realpathSync(forbidden); } catch { /* not created yet */ }
+      // `.native`, like fs.promises.realpath above: the JS realpathSync keeps a
+      // Windows 8.3 short name (RUNNER~1) that the native one expands, so the two
+      // sides of the comparison would never match.
+      try { forbidden = fs.realpathSync.native(forbidden); } catch { /* not created yet */ }
       if (isInside(real, forbidden) || isInside(forbidden, real)) {
         throw new Error('StenoAI’s own data folder cannot be watched');
       }

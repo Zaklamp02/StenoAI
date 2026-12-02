@@ -233,7 +233,7 @@ test('Settings downloads speaker models on demand with a percent bar', async ({ 
   await expect(row.getByRole('button', { name: 'Download' })).toHaveCount(0);
 });
 
-test('speaker model setup is absent on non-macOS', async ({ launchApp }) => {
+test('speaker model setup is offered on Linux, where sherpa-onnx provides it', async ({ launchApp }) => {
   const { page } = await launchApp({
     mockIpc: true,
     env: {
@@ -245,9 +245,14 @@ test('speaker model setup is absent on non-macOS', async ({ launchApp }) => {
   await page.evaluate(() => {
     window.location.hash = '#/setup';
   });
+  // Installed models switch the opt-in on, as on macOS.
+  await expect(page.getByRole('switch', { name: 'Separate individual speakers' })).toBeChecked();
   await page.getByRole('button', { name: 'Begin setup' }).click();
 
-  await expect(page.locator('[data-setup-step="speakers"]')).toHaveCount(0);
+  await expect(page.locator('[data-setup-step="speakers"]')).toHaveAttribute(
+    'data-setup-status',
+    'done',
+  );
   await expect(page.locator('[data-setup-step="ollama"]')).toHaveAttribute(
     'data-setup-status',
     'done',
