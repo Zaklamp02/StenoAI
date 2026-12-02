@@ -2183,24 +2183,24 @@
     "renderer/src/lib/releaseHighlights.ts": {
       "copy": [
         "A quick look at this update.",
+        "Calendar meetings now show a second reminder at their start time. It stays on screen for a minute, so you can still join and start a note.",
         "Could not open the release notes. Try again.",
         "Done",
         "Explore the highlights of this version",
         "Full release notes",
-        "Meetings from your connected calendars each show a reminder, even if they start at the same time.",
-        "Open AI settings",
+        "Get a reminder when a meeting starts",
+        "Open About",
         "Open Calendar",
-        "Reuse your Parakeet download",
-        "See reminders for overlapping meetings",
-        "Steno can use a complete Parakeet download offline. Open a failed note and choose Re-transcribe recording to try again with the saved audio.",
+        "See when an update is available",
+        "Settings flags a newer release next to the version number and links to About, where you can install it.",
         "View highlights",
         "What’s new",
         "What’s new in Steno"
       ],
       "uncertain": [
-        "calendar-reminders",
-        "offline-transcription",
-        "steno-last-seen-release"
+        "start-reminder",
+        "steno-last-seen-release",
+        "update-badge"
       ]
     },
     "renderer/src/lib/result.ts": {

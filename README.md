@@ -33,10 +33,10 @@ StenographAI is an independent project maintained at [Zaklamp02/StenoAI](https:/
 
 Recent changes from this project and its StenoAI v0.8.0 starting point. See [custom/README.md](custom/README.md) for a fuller list.
 
+- **2026-12-03** 🐧 Windows and Linux (alpha) — Windows and Linux installers return alongside the Mac app, now with speaker detection from sherpa-onnx and faster transcription. These builds are untested by this project.
+- **2026-12-03** ⏰ Reminder at the start — Calendar meetings get a second reminder when they begin, which stays visible for a minute.
+- **2026-12-03** 🔔 Update available badge — Settings flags a newer release next to the version number and links to About.
 - **2026-12-01** 🎙️ Offline transcription — Parakeet reuses a complete model download even when the cache is missing its branch reference.
-- **2026-12-01** 📅 Calendar reminders — Overlapping meetings from connected calendars each get a visible reminder.
-- **2026-10-03** 🤖 Agents and charts — Install the Steno skill in Claude Code or Codex from the Agents sidebar, and ask Chat for bar or line charts from your notes.
-- **2026-10-03** 💬 Chat while recording — Ask questions during a meeting and keep the conversation with the saved note.
 
 ## Features
 
@@ -198,7 +198,7 @@ The app updates by installing a newer release, not automatically. You can also b
 
 ### Windows and Linux
 
-The Windows and Linux code inherited from StenoAI is still in the tree, but this project does not build, test or release it. Only the Apple Silicon macOS app is supported.
+The Apple Silicon macOS app is the supported build. Releases from 2026.12.2 on also include a Windows installer (10/11, x64) and Linux packages (`.deb` and AppImage), built by CI. These are **alpha** builds. CI builds and tests them, but nobody has tried them by hand yet, and they are unsigned, so Windows SmartScreen will warn. Please report problems on the issue tracker.
 
 Issues and feedback are welcome on [the issue tracker](https://github.com/Zaklamp02/StenoAI/issues).
 

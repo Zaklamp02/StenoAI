@@ -66,9 +66,7 @@ test("upgrade waits for foreground, dismisses across restarts, and reopens from 
   await foreground(first.app);
   const dialog = first.page.getByRole("dialog", { name: title });
   await expect(dialog).toBeVisible();
-  await expect(
-    dialog.getByRole("button", { name: "Open AI settings" }),
-  ).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Open About" })).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Open Calendar" })).toBeVisible();
   await dialog.evaluate((node) =>
     node.setAttribute("data-persistence-probe", "retained"),
@@ -111,8 +109,8 @@ test("upgrade waits for foreground, dismisses across restarts, and reopens from 
     path: testInfo.outputPath("whats-new-dark.png"),
     animations: "disabled",
   });
-  await reopened.getByRole("button", { name: "Open AI settings" }).click();
-  await expect(second.page.locator('[data-settings-tab="ai"]')).toBeVisible();
+  await reopened.getByRole("button", { name: "Open Calendar" }).click();
+  await expect.poll(() => second.page.evaluate(() => location.hash)).toBe("#/calendar");
   await expect(reopened).toHaveCount(0);
 });
 
