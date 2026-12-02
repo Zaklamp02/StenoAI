@@ -93,3 +93,39 @@ test('pre-meeting notification is suppressed for the meeting being recorded (nam
 
   expect(fileSig(realUserDataDir())).toBe(realDirBefore);
 });
+
+test('scheduled reminders stay visible for overlapping calendars and repeated event IDs', async ({
+  launchApp,
+}) => {
+  // The scheduler reads settings from a fresh backend process before arming.
+  const personal = { id: 'shared-id', calendar_id: 'personal', title: 'Personal appointment', remindInMs: 8000 };
+  const work = { ...personal, calendar_id: 'work', title: 'Work appointment' };
+  const next = { ...work, title: 'Next work appointment', remindInMs: 9000 };
+  const { app } = await launchApp({
+    env: { STENOAI_E2E_CALENDAR_EVENTS: JSON.stringify([personal, work, next, work]) },
+  });
+
+  const toasts = () => app.windows().filter((win) => win.url().includes('#/notification'));
+  await expect.poll(() => toasts().length).toBe(3);
+  const windows = toasts();
+  const cards = await Promise.all(windows.map(async (win) => {
+    const title = win.getByText(/^(Personal appointment|Work appointment|Next work appointment)$/);
+    await expect(title).toBeVisible();
+    return { win, title: await title.innerText() };
+  }));
+  expect(cards.map(({ title }) => title).sort()).toEqual([next.title, personal.title, work.title].sort());
+
+  const positions = await Promise.all(windows.map(async (win) => {
+    const browserWindow = await app.browserWindow(win);
+    return browserWindow.evaluate((w) => {
+      const { x, y } = w.getBounds();
+      return `${x},${y}`;
+    });
+  }));
+  expect(new Set(positions).size).toBe(3);
+
+  const personalToast = cards.find(({ title }) => title === personal.title)!.win;
+  await personalToast.getByTitle('Close').click();
+  await expect.poll(() => toasts().length).toBe(2);
+  expect(personalToast.isClosed()).toBe(true);
+});

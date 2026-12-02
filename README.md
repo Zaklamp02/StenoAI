@@ -31,13 +31,12 @@ StenographAI is an independent project maintained at [Zaklamp02/StenoAI](https:/
 
 ## 📢 What's New
 
-The most recent features inherited from the StenoAI v0.8.0 starting point. Changes made in this project are in [custom/README.md](custom/README.md).
+Recent changes from this project and its StenoAI v0.8.0 starting point. See [custom/README.md](custom/README.md) for a fuller list.
 
-
+- **2026-12-01** 🎙️ Offline transcription — Parakeet reuses a complete model download even when the cache is missing its branch reference.
+- **2026-12-01** 📅 Calendar reminders — Overlapping meetings from connected calendars each get a visible reminder.
 - **2026-10-03** 🤖 Agents and charts — Install the Steno skill in Claude Code or Codex from the Agents sidebar, and ask Chat for bar or line charts from your notes.
 - **2026-10-03** 💬 Chat while recording — Ask questions during a meeting and keep the conversation with the saved note.
-- **2026-10-03** 📦 Meeting packages — Import and export `.stenomeeting` packages on macOS, with optional audio and native AAC compression.
-- **2026-10-03** 📥 Smaller downloads — The macOS app download is smaller, and speaker models are optional with progress shown during installation.
 
 ## Features
 

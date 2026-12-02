@@ -63,7 +63,7 @@ def _hf_cache_dir_for(model_id: str) -> Path:
     1. ``HF_HUB_CACHE`` — newest, preferred env var.
     2. ``HUGGINGFACE_HUB_CACHE`` — older alias still honoured by HF.
     3. ``$HF_HOME/hub`` — when only the umbrella home is set.
-    4. ``~/.cache/huggingface/hub`` — platform default.
+    4. ``$XDG_CACHE_HOME/huggingface/hub`` (defaults to ``~/.cache``).
 
     Without HF_HUB_CACHE in the precedence chain, anyone using the
     modern env var would see ``is_installed`` falsely report False even
@@ -78,102 +78,53 @@ def _hf_cache_dir_for(model_id: str) -> Path:
         if hf_home:
             hub_cache = str(Path(hf_home) / "hub")
         else:
-            hub_cache = str(Path.home() / ".cache" / "huggingface" / "hub")
+            cache_home = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+            hub_cache = str(cache_home / "huggingface" / "hub")
     folder_name = "models--" + model_id.replace("/", "--")
-    return Path(hub_cache) / folder_name
+    return Path(hub_cache).expanduser() / folder_name
 
 
-def is_installed(model_id: str = DEFAULT_MODEL_ID) -> bool:
-    """Return True iff a complete runtime snapshot is present on disk.
+def cached_snapshot(model_id: str = DEFAULT_MODEL_ID) -> Path | None:
+    """Find a complete snapshot, preferring the cached main revision.
 
-    HuggingFace creates the snapshot directory and config symlink before a
-    large weight download finishes. Treating any non-empty snapshot as
-    installed makes the next backend process force ``HF_HUB_OFFLINE=1``, so it
-    can neither resume the partial download nor load the missing weights.
-    Require every file the selected runtime opens instead.
-
-    This stays free of ``huggingface_hub`` imports because
-    ``maybe_enable_offline`` must set its environment before the hub is first
-    imported.
+    The installer pins files by commit, so refs/main can be missing or
+    stale. Use the snapshot directory directly in both cases so existing
+    installs can load offline without writing to the shared Hub cache.
     """
-    return bool(_complete_snapshots(model_id))
-
-
-def _complete_snapshots(model_id: str) -> list[Path]:
-    """Snapshot folders holding every file the selected runtime opens."""
     required_files = _REQUIRED_SNAPSHOT_FILES.get(model_id)
     if required_files is None:
-        return []
+        return None
 
-    snapshots = _hf_cache_dir_for(model_id) / "snapshots"
-    if not snapshots.is_dir():
-        return []
-    complete = []
+    cache_dir = _hf_cache_dir_for(model_id)
     try:
-        for snapshot in snapshots.iterdir():
-            if not snapshot.is_dir():
-                continue
+        main_revision = (cache_dir / "refs" / "main").read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeError):
+        main_revision = None
+
+    latest = None
+    try:
+        for snapshot in (cache_dir / "snapshots").iterdir():
             try:
-                if all(
+                if not all(
                     (snapshot / name).is_file()
                     and (snapshot / name).stat().st_size > 0
                     for name in required_files
                 ):
-                    complete.append(snapshot)
+                    continue
+                if snapshot.name == main_revision:
+                    return snapshot
+                candidate = (snapshot.stat().st_mtime_ns, snapshot)
+                if latest is None or candidate > latest:
+                    latest = candidate
             except OSError:
                 continue
     except OSError:
-        return complete
-    return complete
+        return None
+    return latest[1] if latest is not None else None
 
 
-def _repair_main_ref(model_id: str) -> None:
-    """Point ``refs/main`` at the downloaded snapshot when it is missing.
-
-    ``_download_snapshot`` pins the commit hash, and the hub writes no ref for
-    a download requested by hash. An offline load resolves ``main`` through
-    that ref only (onnx-asr's snapshot_download and parakeet-mlx's
-    hf_hub_download alike), so without it a complete download never loads,
-    and a retry skips the download since the files are there.
-    """
-    ref =_hf_cache_dir_for(model_id) / "refs" / "main"
-    try:
-        if ref.is_file():
-            return
-        snapshots = _complete_snapshots(model_id)
-        if not snapshots:
-            return
-        newest = max(snapshots, key=lambda snapshot: snapshot.stat().st_mtime)
-        ref.parent.mkdir(parents=True, exist_ok=True)
-        ref.write_text(newest.name, encoding="ascii")
-        logger.info("Wrote missing HuggingFace ref main -> %s for %s", newest.name, model_id)
-    except OSError as e:
-        logger.warning("Could not write the HuggingFace ref for %s: %s", model_id, e)
-
-
-def maybe_enable_offline(model_id: str = DEFAULT_MODEL_ID) -> bool:
-    """Force fully-offline HuggingFace resolution when the model is already
-    on disk, so loading a cached model makes ZERO network calls (and can't
-    hang on a flaky network). Returns whether offline mode was enabled.
-
-    ``huggingface_hub`` reads ``HF_HUB_OFFLINE`` once, at import time, so this
-    must run BEFORE the hub is first imported. The backends call it at the top
-    of ``_load_model``, immediately before importing parakeet-mlx / onnx-asr,
-    which is the latest-safe and only symmetric point.
-
-    Gated on ``is_installed`` so a first-ever or interrupted download is left
-    online and can finish. Once every runtime-required file is present, loading
-    switches to fully offline resolution.
-
-    ``setdefault`` so an operator who explicitly exported ``HF_HUB_OFFLINE=0``
-    for debugging isn't overridden.
-    """
-    if not is_installed(model_id):
-        return False
-    _repair_main_ref(model_id)
-    os.environ.setdefault("HF_HUB_OFFLINE", "1")
-    os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
-    return True
+def is_installed(model_id: str = DEFAULT_MODEL_ID) -> bool:
+    return cached_snapshot(model_id) is not None
 
 
 def disable_implicit_hf_token() -> None:
@@ -193,12 +144,8 @@ def disable_implicit_hf_token() -> None:
     they're always anonymous and can't be broken by the user's environment. We
     only decline to *send* the token; we never read, mutate, or delete it.
 
-    Like ``HF_HUB_OFFLINE``, the hub snapshots this constant at import time, so
-    this MUST run before ``huggingface_hub`` is first imported (transitively via
-    parakeet-mlx / onnx-asr). Callers invoke it at the top of ``_load_model``,
-    right beside ``maybe_enable_offline``. ``setdefault`` so an operator who
-    deliberately exported ``HF_HUB_DISABLE_IMPLICIT_TOKEN=0`` (to reach a
-    private mirror, say) isn't overridden.
+    Set this before importing the runtime because the Hub reads it at import
+    time. Preserve explicit operator overrides.
     """
     os.environ.setdefault("HF_HUB_DISABLE_IMPLICIT_TOKEN", "1")
 
@@ -309,8 +256,7 @@ def _download_snapshot(model_id: str, emit: Callable[[dict], None]) -> None:
 
         kwargs = {"tqdm_class": DownloadProgress} if supports_progress else {}
         cached = hf_hub_download(model_id, filename, revision=revision, token=False, **kwargs)
-        # Unpinned, the first file resolves main and writes its cache ref (a
-        # pinned download writes none; see _repair_main_ref). Pin subsequent
+        # The first file resolves main and writes its cache ref. Pin subsequent
         # files to that same snapshot so an upstream update cannot mix weights.
         if revision is None:
             revision = Path(cached).parent.name

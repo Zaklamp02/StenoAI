@@ -20,11 +20,11 @@ class IsInstalledTests(unittest.TestCase):
             os.environ["HF_HUB_CACHE"] = self._saved_hf_hub_cache
         self._cache.cleanup()
 
-    def _snapshot(self, model_id: str) -> Path:
+    def _snapshot(self, model_id: str, revision="test-revision") -> Path:
         snapshot = (
             parakeet_models._hf_cache_dir_for(model_id)
             / "snapshots"
-            / "test-revision"
+            / revision
         )
         snapshot.mkdir(parents=True)
         return snapshot
@@ -59,18 +59,34 @@ class IsInstalledTests(unittest.TestCase):
         self._write(snapshot, "vocab.txt")
         self.assertTrue(parakeet_models.is_installed(model_id))
 
-    def test_unknown_model_never_forces_offline_mode(self):
+    def test_unknown_model_is_not_installed(self):
         model_id = "example/future-model"
         snapshot = self._snapshot(model_id)
         self._write(snapshot, "config.json", "weights.bin")
+        self.assertFalse(parakeet_models.is_installed(model_id))
 
-        with patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("HF_HUB_OFFLINE", None)
-            os.environ.pop("TRANSFORMERS_OFFLINE", None)
-            self.assertFalse(parakeet_models.is_installed(model_id))
-            self.assertFalse(parakeet_models.maybe_enable_offline(model_id))
-            self.assertNotIn("HF_HUB_OFFLINE", os.environ)
-            self.assertNotIn("TRANSFORMERS_OFFLINE", os.environ)
+    def test_commit_only_snapshot_loads_with_missing_or_incomplete_main_ref(self):
+        model_id = parakeet_models.DEFAULT_MODEL_ID
+        files = parakeet_models._REQUIRED_SNAPSHOT_FILES[model_id]
+        complete = self._snapshot(model_id, "pinned")
+        self._write(complete, *files)
+        self.assertEqual(parakeet_models.cached_snapshot(model_id), complete)
+
+        partial = self._snapshot(model_id, "partial")
+        self._write(partial, files[0])
+        ref = partial.parent.parent / "refs" / "main"
+        ref.parent.mkdir()
+        ref.write_text(partial.name)
+        self.assertEqual(parakeet_models.cached_snapshot(model_id), complete)
+        self.assertEqual(ref.read_text(), partial.name)
+
+        self._write(partial, *files[1:])
+        os.utime(complete, ns=(1, 2_000_000_000))
+        os.utime(partial, ns=(1, 1_000_000_000))
+        self.assertEqual(parakeet_models.cached_snapshot(model_id), partial)
+
+        ref.unlink()
+        self.assertEqual(parakeet_models.cached_snapshot(model_id), complete)
 
     def test_unreadable_snapshots_directory_is_not_installed(self):
         model_id = "mlx-community/parakeet-tdt-0.6b-v3"
@@ -78,107 +94,6 @@ class IsInstalledTests(unittest.TestCase):
 
         with patch.object(Path, "iterdir", side_effect=PermissionError):
             self.assertFalse(parakeet_models.is_installed(model_id))
-
-
-class MainRefRepairTests(unittest.TestCase):
-    """A download pinned to a commit hash leaves no refs/main, and an offline
-    load resolves main only through it."""
-
-    MODEL = "istupakov/parakeet-tdt-0.6b-v3-onnx"
-
-    def setUp(self):
-        self._cache = TemporaryDirectory()
-        env = patch.dict(os.environ, {"HF_HUB_CACHE": self._cache.name})
-        env.start()
-        self.addCleanup(env.stop)
-        self.addCleanup(self._cache.cleanup)
-        self.repo = parakeet_models._hf_cache_dir_for(self.MODEL)
-        self.ref = self.repo / "refs" / "main"
-
-    def _snapshot(self, revision: str, complete: bool = True) -> Path:
-        snapshot = self.repo / "snapshots" / revision
-        snapshot.mkdir(parents=True)
-        files = parakeet_models._REQUIRED_SNAPSHOT_FILES[self.MODEL]
-        for name in files if complete else files[:1]:
-            (snapshot / name).write_bytes(b"present")
-        return snapshot
-
-    def test_writes_missing_ref_for_the_complete_snapshot(self):
-        self._snapshot("aaa", complete=False)
-        self._snapshot("bbb")
-        parakeet_models._repair_main_ref(self.MODEL)
-        self.assertEqual(self.ref.read_text(), "bbb")
-
-    def test_offline_mode_repairs_the_ref_before_loading(self):
-        self._snapshot("bbb")
-        with patch.dict(os.environ, {}, clear=False):
-            self.assertTrue(parakeet_models.maybe_enable_offline(self.MODEL))
-        self.assertEqual(self.ref.read_text(), "bbb")
-
-    def test_keeps_an_existing_ref(self):
-        self._snapshot("bbb")
-        self.ref.parent.mkdir(parents=True)
-        self.ref.write_text("ccc")
-        parakeet_models._repair_main_ref(self.MODEL)
-        self.assertEqual(self.ref.read_text(), "ccc")
-
-    def test_no_ref_without_a_complete_snapshot(self):
-        self._snapshot("aaa", complete=False)
-        parakeet_models._repair_main_ref(self.MODEL)
-        self.assertFalse(self.ref.exists())
-
-    def test_mlx_model_gets_its_ref_too(self):
-        model = "mlx-community/parakeet-tdt-0.6b-v3"
-        snapshot = parakeet_models._hf_cache_dir_for(model) / "snapshots" / "ddd"
-        snapshot.mkdir(parents=True)
-        for name in parakeet_models._REQUIRED_SNAPSHOT_FILES[model]:
-            (snapshot / name).write_bytes(b"present")
-        parakeet_models._repair_main_ref(model)
-        ref = parakeet_models._hf_cache_dir_for(model) / "refs" / "main"
-        self.assertEqual(ref.read_text(), "ddd")
-
-
-class MaybeEnableOfflineTests(unittest.TestCase):
-    def setUp(self):
-        # Snapshot the two env vars we touch so each test runs from a known
-        # clean slate and never leaks state into the rest of the suite.
-        self._saved = {
-            k: os.environ.get(k)
-            for k in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE")
-        }
-        for k in self._saved:
-            os.environ.pop(k, None)
-
-    def tearDown(self):
-        for k, v in self._saved.items():
-            if v is None:
-                os.environ.pop(k, None)
-            else:
-                os.environ[k] = v
-
-    def test_enables_offline_when_installed(self):
-        with patch("src.parakeet_models.is_installed", return_value=True):
-            enabled = parakeet_models.maybe_enable_offline("some/model")
-        self.assertTrue(enabled)
-        self.assertEqual(os.environ.get("HF_HUB_OFFLINE"), "1")
-        self.assertEqual(os.environ.get("TRANSFORMERS_OFFLINE"), "1")
-
-    def test_noop_when_not_installed(self):
-        with patch("src.parakeet_models.is_installed", return_value=False):
-            enabled = parakeet_models.maybe_enable_offline("some/model")
-        self.assertFalse(enabled)
-        self.assertIsNone(os.environ.get("HF_HUB_OFFLINE"))
-        self.assertIsNone(os.environ.get("TRANSFORMERS_OFFLINE"))
-
-    def test_does_not_override_explicit_operator_value(self):
-        os.environ["HF_HUB_OFFLINE"] = "0"
-        os.environ["TRANSFORMERS_OFFLINE"] = "0"
-        with patch("src.parakeet_models.is_installed", return_value=True):
-            parakeet_models.maybe_enable_offline("some/model")
-        # setdefault must leave explicit debug overrides (e.g. =0) intact for
-        # both flags.
-        self.assertEqual(os.environ.get("HF_HUB_OFFLINE"), "0")
-        self.assertEqual(os.environ.get("TRANSFORMERS_OFFLINE"), "0")
 
 
 class DisableImplicitHfTokenTests(unittest.TestCase):

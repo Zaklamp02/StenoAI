@@ -13,30 +13,20 @@ type ReleaseHighlight = {
 };
 export const RELEASE_HIGHLIGHTS: readonly ReleaseHighlight[] = [
   {
-    id: 'agents',
-    title: 'Your meeting notes, in your agent',
+    id: 'offline-transcription',
+    title: 'Reuse your Parakeet download',
     description:
-      'Connect Claude Code or Codex to Steno with a copyable install prompt and a setup guide.',
-    action: 'Try Agents',
-    route: '/agents',
-    visual: 'agents',
-  },
-  {
-    id: 'charts',
-    title: 'See the numbers in your notes',
-    description:
-      'Ask Chat for a bar or line chart based on your meeting notes. Open View data to inspect the values.',
-    action: 'Open Chat',
-    route: '/chat',
-    visual: 'chart',
-  },
-  {
-    id: 'speaker-models',
-    title: 'Choose when to add individual speakers',
-    description:
-      'On macOS, speaker models are optional during setup. Download them later in AI settings, with progress shown as they install.',
+      'Steno can use a complete Parakeet download offline. Open a failed note and choose Re-transcribe recording to try again with the saved audio.',
     action: 'Open AI settings',
     route: '/settings?tab=ai',
+  },
+  {
+    id: 'calendar-reminders',
+    title: 'See reminders for overlapping meetings',
+    description:
+      'Meetings from your connected calendars each show a reminder, even if they start at the same time.',
+    action: 'Open Calendar',
+    route: '/calendar',
   },
 ];
 
