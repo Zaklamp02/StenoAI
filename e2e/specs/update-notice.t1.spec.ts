@@ -233,3 +233,36 @@ test('a downloaded update stays dismissed for the session, not offered again', a
   // Not back as "available" with an Update button that would stall at 0%.
   await expect(page.getByRole('status')).toHaveCount(0);
 });
+
+test('Settings shows an Update available badge beside the version, even after the pill is dismissed', async ({
+  launchApp,
+}) => {
+  const { page } = await launchApp({
+    mockIpc: true,
+    env: { STENOAI_E2E_SEED_RELEASE_NOTICE: '1' },
+  });
+  await page.evaluate(() => {
+    window.location.hash = '#/settings?tab=general';
+  });
+  const badge = page.getByTestId('update-available-badge');
+  await expect(badge).toHaveText('Update available');
+
+  // Dismissing the pill is about the announcement, not about being behind.
+  const pill = page.getByRole('status').filter({ hasText: 'Version 2099.1.1 available' });
+  await pill.getByRole('button', { name: 'Dismiss new version notice' }).click();
+  await expect(pill).toHaveCount(0);
+  await expect(badge).toBeVisible();
+
+  // The badge leads to About, where the update is offered.
+  await badge.click();
+  await expect(page.locator('[data-settings-tab="about"]')).toBeVisible();
+});
+
+test('Settings shows no Update available badge when this is the latest release', async ({ launchApp }) => {
+  const { page } = await launchApp({ mockIpc: true });
+  await page.evaluate(() => {
+    window.location.hash = '#/settings?tab=general';
+  });
+  await expect(page.locator('[data-settings-nav="about"]')).toBeVisible();
+  await expect(page.getByTestId('update-available-badge')).toHaveCount(0);
+});

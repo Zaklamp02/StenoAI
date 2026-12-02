@@ -4,7 +4,7 @@ import { AppShell } from '@/components/AppShell';
 import { cn } from '@/lib/utils';
 import { ipc } from '@/lib/ipc';
 import { useNavigate, getLastNonSettingsRoute, useRoute, getRouteParam } from '@/lib/router';
-import { useAppVersion } from '@/hooks/useSettings';
+import { useAppVersion, useLatestRelease } from '@/hooks/useSettings';
 import { useRecording } from '@/hooks/useRecording';
 import { SettingsNav, SETTINGS_TAB_LABELS, type SettingsTabId } from './settings/SettingsNav';
 import { GeneralTab } from './settings/GeneralTab';
@@ -112,6 +112,7 @@ export function Settings() {
     setTab(tabFromRoute(route) ?? 'general');
   }, [route]);
   const version = useAppVersion();
+  const latestRelease = useLatestRelease();
   // Templates' own editor is a full-page takeover with its own header/back
   // button — while it's open, the outer "Templates" title/description/divider
   // would just be a leftover from the list view carried over on top of it.
@@ -161,6 +162,7 @@ export function Settings() {
           onSelect={(id) => navigate(`/settings?tab=${id}`)}
           onBack={() => navigate(getLastNonSettingsRoute() || '/')}
           version={version.data?.version}
+          updateVersion={latestRelease.data?.version}
         />
       }
     >

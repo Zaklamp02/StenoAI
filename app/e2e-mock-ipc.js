@@ -1559,6 +1559,16 @@ function install({ ipcMain }) {
       return { success: true };
     },
     'get-release-notice': () => ({ success: true, notice: seededReleaseNotice }),
+    // Settings' version badge (update-notice.t1). Mirrors main.js: it survives
+    // dismissing the pill. STENOAI_E2E_SEED_LATEST_RELEASE=1 seeds a newer
+    // stable release, 'prerelease' none (the badge is for stable releases only).
+    'get-latest-release': () => ({
+      success: true,
+      release:
+        process.env.STENOAI_E2E_SEED_LATEST_RELEASE === '1' || releaseNoticeSeed === '1' || releaseNoticeSeed === 'in-app'
+          ? { version: '2099.1.1', releaseUrl: 'https://github.com/Zaklamp02/StenoAI/releases/tag/v2099.1.1' }
+          : null,
+    }),
     // The Update button (update-notice.t1). STENOAI_E2E_DOWNLOAD_UPDATE_FAILS=1
     // answers like an install that cannot fetch it, so the pill falls back.
     'download-update': () => {

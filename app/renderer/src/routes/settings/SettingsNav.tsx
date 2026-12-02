@@ -75,9 +75,16 @@ interface SettingsNavProps {
   onSelect: (id: SettingsTabId) => void;
   onBack: () => void;
   version?: string;
+  /** A newer stable release than this one; shows the badge beside the version. */
+  updateVersion?: string | null;
 }
 
-export function SettingsNav({ activeTab, onSelect, onBack, version }: SettingsNavProps) {
+const VERSION_BADGE_COPY = {
+  label: 'Update available',
+  hint: (version: string) => `Version ${version} is available. Open About to update.`,
+};
+
+export function SettingsNav({ activeTab, onSelect, onBack, version, updateVersion }: SettingsNavProps) {
   return (
     <nav
       // fixed, like the main Sidebar's <aside> (Sidebar.tsx) — AppShell
@@ -166,10 +173,22 @@ export function SettingsNav({ activeTab, onSelect, onBack, version }: SettingsNa
       </div>
 
       <div
-        className="mt-auto px-3 py-3 text-[11px]"
+        className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-3 text-[11px]"
         style={{ color: 'var(--fg-muted)' }}
       >
-        Steno {version ?? ''}
+        <span>Steno {version ?? ''}</span>
+        {updateVersion && (
+          <button
+            type="button"
+            data-testid="update-available-badge"
+            title={VERSION_BADGE_COPY.hint(updateVersion)}
+            onClick={() => onSelect('about')}
+            className="cursor-pointer rounded-full border-0 px-2 py-0.5 text-[10.5px] font-medium"
+            style={{ background: 'var(--fg-1)', color: 'var(--fg-inverse)' }}
+          >
+            {VERSION_BADGE_COPY.label}
+          </button>
+        )}
       </div>
     </nav>
   );

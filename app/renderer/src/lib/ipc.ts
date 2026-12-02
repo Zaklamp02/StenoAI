@@ -1612,6 +1612,8 @@ export interface StenoaiBridge {
     getStatus: RequestFn<[], GetUpdateStatusResponse>;
     openReleasePage: RequestFn<[url: string], Result<Record<string, never>>>;
     getReleaseNotice: RequestFn<[], Result<{ notice: ReleaseNotice | null }>>;
+    /** Newer stable release found by the last check, dismissed or not. */
+    getLatestRelease: RequestFn<[], Result<{ release: { version: string; releaseUrl: string } | null }>>;
     dismissReleaseNotice: RequestFn<[version: string], Result<Record<string, never>>>;
     install: SendFn<[]>;
     /** Fetch the release in the app (the Update button). */

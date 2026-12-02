@@ -11353,6 +11353,7 @@ async function checkForUpdates() {
 
 ipcMain.handle('check-for-updates', async () => {
   const result = await checkForUpdates();
+  rememberLatestStableRelease(result);
   const osEligible = autoUpdateOSEligible();
   // The GitHub comparison above is a read-only display poll — it never
   // itself starts a download. Kick the real autoUpdater check alongside it
@@ -11406,6 +11407,18 @@ ipcMain.handle('check-for-updates', async () => {
 // or one whose updater failed, gets "Download", which opens the DMG.
 let releaseNotice = null;
 let releaseNotifiedVersion = null;
+// The newest stable release this install is behind, kept apart from the notice:
+// dismissing the pill must not hide the "Update available" badge next to the
+// version in Settings, which stays until the app is on that release.
+let latestStableRelease = null;
+
+function rememberLatestStableRelease(result) {
+  if (!result?.success) return;
+  latestStableRelease =
+    result.updateAvailable && !result.prerelease
+      ? { version: result.latestVersion, releaseUrl: result.releaseUrl }
+      : null;
+}
 
 function isBusyForReleaseNotice() {
   return currentRecordingProcess !== null || systemAudioRecordingActive || isProcessing;
@@ -11418,6 +11431,7 @@ async function runReleaseCheck() {
     return;
   }
   const dir = getUserDataDir();
+  rememberLatestStableRelease(result);
   releaseNotice = releaseCheck.releaseNoticeFor(result, releaseCheck.readNoticeState(dir));
   if (!releaseNotice) return;
   const inApp = releaseNoticeForRenderer().canUpdateInApp;
@@ -11521,6 +11535,10 @@ function scheduleReleaseChecks() {
 }
 
 ipcMain.handle('get-release-notice', async () => ({ success: true, notice: releaseNoticeForRenderer() }));
+
+// Settings' version badge: a newer stable release found by the last check, even
+// one whose pill was dismissed. Null until a check has run or when up to date.
+ipcMain.handle('get-latest-release', async () => ({ success: true, release: latestStableRelease }));
 
 // The pill's (or About's) Update button: fetch the release in the app. Used in
 // "ask first" mode; harmless in automatic mode, where it is usually already
