@@ -493,6 +493,9 @@ def already_archived(cfg, filename):
 
 def in_archive(cfg, rel):
     """Archived exports are processed sources: frozen, never refreshed."""
+    # os.path.relpath gives backslashes on Windows; the folders are configured
+    # with forward slashes.
+    rel = rel.replace("\\", "/")
     return any(rel.startswith(folder.rstrip("/") + "/") for folder in cfg.get("archive_folders") or [])
 
 
