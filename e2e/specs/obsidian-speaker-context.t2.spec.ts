@@ -45,7 +45,8 @@ test('Obsidian exports tentative and confirmed identities separately and follows
     const state = JSON.parse(readFileSync(path.join(syncDir, 'state.json'), 'utf8'));
     expect(state.errors).toEqual({});
   };
-  const data = (file: string) => JSON.parse(readFileSync(file, 'utf8').match(/### Structured speaker data\n\n```json\n([\s\S]*?)\n```/)![1]);
+  // \r?\n: the sync writes the note in text mode, so Windows gets CRLF.
+  const data = (file: string) => JSON.parse(readFileSync(file, 'utf8').match(/### Structured speaker data\r?\n\r?\n```json\r?\n([\s\S]*?)\r?\n```/)![1]);
   const { page } = await launchApp({ env: { STENOAI_SYNC_CONFIG_DIR: syncDir } });
   await page.evaluate(async vault => { await window.stenoai.settings.setObsidianVaultPath(vault); await window.stenoai.settings.setObsidianSync(true); }, vault);
   const suggestions = await page.evaluate(s => window.stenoai.speakers.suggestForMeeting(s), stem);
