@@ -175,7 +175,8 @@ Have questions or suggestions? [Open an issue](https://github.com/Zaklamp02/Sten
 ## Future Roadmap
 
 ### Enhanced Features
-- Windows: GA hardening (alpha already ships on Windows 10/11 x64)
+- Windows and Linux: GA hardening (alpha already ships; see the [open issues](https://github.com/Zaklamp02/StenoAI/issues?q=is%3Aissue+is%3Aopen+label%3Awindows%2Clinux))
+- The full backlog lives in [GitHub Issues](https://github.com/Zaklamp02/StenoAI/issues), labelled by area
 
 ## Installation
 
@@ -198,7 +199,9 @@ The app updates by installing a newer release, not automatically. You can also b
 
 ### Windows and Linux
 
-The Apple Silicon macOS app is the supported build. Releases from 2026.12.2 on also include a Windows installer (10/11, x64) and Linux packages (`.deb` and AppImage), built by CI. These are **alpha** builds. CI builds and tests them, but nobody has tried them by hand yet, and they are unsigned, so Windows SmartScreen will warn. Please report problems on the issue tracker.
+The Apple Silicon macOS app is the supported build. Releases from 2026.12.2 on also include a Windows installer (10/11, x64) and a Linux AppImage, built by CI. These are **alpha** builds. CI builds and tests them, but nobody has tried them by hand yet, and they are unsigned, so Windows SmartScreen will warn.
+
+The Windows and Linux builds are **not optimized at all and have a very large file size**. The Linux AppImage is about 1.9 GB because it bundles every GPU backend of Ollama. A Linux `.deb` is not attached to releases for now, since it is over GitHub's 2 GB file limit. Neither platform has a maintainer yet; contributions are welcome. Open work is tracked as issues: [shrink the Linux packages](https://github.com/Zaklamp02/StenoAI/issues/42), [test the builds by hand](https://github.com/Zaklamp02/StenoAI/issues/43) and [find a maintainer](https://github.com/Zaklamp02/StenoAI/issues/44). Please report problems on the issue tracker.
 
 Issues and feedback are welcome on [the issue tracker](https://github.com/Zaklamp02/StenoAI/issues).
 
