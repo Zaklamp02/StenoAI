@@ -129,7 +129,7 @@ stenoai/
 
 ## Getting Help
 
-- Check existing [issues](https://github.com/Zaklamp02/StenoAI/issues)
+- Check existing [issues](https://github.com/Zaklamp02/StenoAI/issues), which are the project's backlog (labels such as `windows`, `linux`, `help wanted` and `maintainer wanted` mark good places to start)
 - Create a new issue for bugs or feature requests
 - Join discussions in the repository
 
