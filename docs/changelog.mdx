@@ -5,7 +5,7 @@ description: "What's new in Steno -- recent releases and notable changes."
 
 <Update label="v2026.12.2" description="December 3, 2026">
 **New**
-- **Windows and Linux alpha**: the release now includes a Windows installer and Linux packages (`.deb` and AppImage). They are unsigned and untested by hand, so expect rough edges.
+- **Windows and Linux alpha**: the release now includes a Windows installer and a Linux AppImage. They are unsigned, untested by hand and not optimized, so expect rough edges and large downloads (the AppImage is about 1.9 GB).
 - **Speaker detection on Windows and Linux**: speakers sharing a channel are now separated with sherpa-onnx, and transcripts show `Speaker 2`, `Speaker 3` instead of one merged `[Others]`.
 - **Reminder at the start of a meeting**: calendar meetings get a second reminder when they begin. It stays visible for a minute and still appears if Steno notices the meeting up to five minutes late.
 - **Update available badge**: Settings shows when a newer release exists next to the version number, and links to About.
@@ -22,6 +22,7 @@ description: "What's new in Steno -- recent releases and notable changes."
 
 **Known Issues**
 - Windows and Linux builds are alpha. Windows installers are unsigned and trigger a SmartScreen warning; Linux updates are manual.
+- The Linux `.deb` is not attached to this release because it is over GitHub's 2 GB file limit. Use the AppImage.
 </Update>
 
 <Update label="v2026.12.1" description="December 1, 2026">
