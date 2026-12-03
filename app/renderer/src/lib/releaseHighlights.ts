@@ -13,20 +13,20 @@ type ReleaseHighlight = {
 };
 export const RELEASE_HIGHLIGHTS: readonly ReleaseHighlight[] = [
   {
-    id: 'offline-transcription',
-    title: 'Reuse your Parakeet download',
+    id: 'start-reminder',
+    title: 'Get a reminder when a meeting starts',
     description:
-      'Steno can use a complete Parakeet download offline. Open a failed note and choose Re-transcribe recording to try again with the saved audio.',
-    action: 'Open AI settings',
-    route: '/settings?tab=ai',
-  },
-  {
-    id: 'calendar-reminders',
-    title: 'See reminders for overlapping meetings',
-    description:
-      'Meetings from your connected calendars each show a reminder, even if they start at the same time.',
+      'Calendar meetings now show a second reminder at their start time. It stays on screen for a minute, so you can still join and start a note.',
     action: 'Open Calendar',
     route: '/calendar',
+  },
+  {
+    id: 'update-badge',
+    title: 'See when an update is available',
+    description:
+      'Settings flags a newer release next to the version number and links to About, where you can install it.',
+    action: 'Open About',
+    route: '/settings?tab=about',
   },
 ];
 

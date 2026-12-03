@@ -3,6 +3,27 @@ title: "Changelog"
 description: "What's new in Steno -- recent releases and notable changes."
 ---
 
+<Update label="v2026.12.2" description="December 3, 2026">
+**New**
+- **Windows and Linux alpha**: the release now includes a Windows installer and Linux packages (`.deb` and AppImage). They are unsigned and untested by hand, so expect rough edges.
+- **Speaker detection on Windows and Linux**: speakers sharing a channel are now separated with sherpa-onnx, and transcripts show `Speaker 2`, `Speaker 3` instead of one merged `[Others]`.
+- **Reminder at the start of a meeting**: calendar meetings get a second reminder when they begin. It stays visible for a minute and still appears if Steno notices the meeting up to five minutes late.
+- **Update available badge**: Settings shows when a newer release exists next to the version number, and links to About.
+
+**Improved**
+- Transcription on Windows and Linux skips silence and no longer runs a slow loudness pass, so it finishes sooner.
+- On Windows and Linux, the update notice opens the release page instead of offering a macOS download.
+
+**Fixed**
+- Recording system audio on Linux with PipeWire now captures the right output.
+- Watched folders on Windows now refuse Steno's own data folder even when Windows reports its path in shortened form.
+- Archived Obsidian notes are recognised on Windows, so they are no longer rewritten on every sync.
+- The setup check reports a missing audio library as a failed check instead of crashing.
+
+**Known Issues**
+- Windows and Linux builds are alpha. Windows installers are unsigned and trigger a SmartScreen warning; Linux updates are manual.
+</Update>
+
 <Update label="v2026.12.1" description="December 1, 2026">
 **Fixed**
 - Parakeet loads complete model downloads offline, including downloads missing the cache's branch reference.
