@@ -968,6 +968,83 @@ def _echo_coverage(mic_text: str, system_text: str) -> float:
     return matched / len(mic_tokens)
 
 
+# Phantom lines: a short line with no sound under it. Speech models can write
+# words where nobody spoke (a cough, a click, dead air); such a line puts words
+# in someone's mouth. Judged on audio evidence only, never on the words, so a
+# real "Yes." or "Thanks." always stays. Idea from Yogurt
+# (FrigadeHQ/yogurt, app/src/main/asr/phantom.ts, MIT).
+PHANTOM_MAX_WORDS = 4          # longer lines are someone talking
+PHANTOM_FRAME_S = 0.1          # level frames
+PHANTOM_AROUND_S = 0.3         # margin either side: short-word timings are rough
+PHANTOM_FLOOR_PERCENTILE = 20  # the channel's noise floor
+PHANTOM_SILENT_X_FLOOR = 1.8   # loudest frame under this many times the floor: nobody spoke
+
+
+def _channel_frame_levels(wav_path) -> Optional[list]:
+    """RMS per 100 ms frame of a PCM16 WAV (loudest channel), or None when the
+    file can't be read as such."""
+    try:
+        import wave
+        import numpy as np
+        with wave.open(str(wav_path), "rb") as wf:
+            if wf.getsampwidth() != 2 or wf.getcomptype() != "NONE":
+                return None
+            channels = wf.getnchannels()
+            frame = max(1, int(wf.getframerate() * PHANTOM_FRAME_S))
+            levels = []
+            while True:
+                raw = wf.readframes(frame)
+                if not raw:
+                    break
+                samples = np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768.0
+                if channels > 1:
+                    samples = samples[: len(samples) - len(samples) % channels].reshape(-1, channels)
+                    rms = float(np.sqrt(np.mean(samples ** 2, axis=0)).max()) if len(samples) else 0.0
+                else:
+                    rms = float(np.sqrt(np.mean(samples ** 2))) if len(samples) else 0.0
+                levels.append(rms)
+            return levels
+    except Exception as e:
+        logger.debug(f"Phantom check skipped, unreadable channel: {type(e).__name__}")
+        return None
+
+
+def _drop_phantom_segments(segments: list, wav_path) -> tuple:
+    """``segments`` without the short ones that have no sound under them, and
+    how many went. Never raises: on any doubt the segments stay."""
+    if not segments:
+        return segments, 0
+    short = [s for s in segments if 0 < len(re.findall(r"\w+", s.get("text") or "")) <= PHANTOM_MAX_WORDS]
+    if not short:
+        return segments, 0
+    levels = _channel_frame_levels(wav_path)
+    if not levels or len(levels) < 10:
+        return segments, 0
+    try:
+        import numpy as np
+        floor = float(np.percentile(levels, PHANTOM_FLOOR_PERCENTILE))
+    except Exception:
+        return segments, 0
+    silent = max(floor * PHANTOM_SILENT_X_FLOOR, MIN_RMS_THRESHOLD)
+    kept, dropped = [], 0
+    for seg in segments:
+        words = len(re.findall(r"\w+", seg.get("text") or ""))
+        if 0 < words <= PHANTOM_MAX_WORDS:
+            try:
+                start = float(seg.get("start") or 0.0)
+                end = float(seg.get("end") or start)
+            except (TypeError, ValueError):
+                kept.append(seg)
+                continue
+            lo = max(0, int((start - PHANTOM_AROUND_S) / PHANTOM_FRAME_S))
+            hi = min(len(levels), int(math.ceil((end + PHANTOM_AROUND_S) / PHANTOM_FRAME_S)))
+            if hi > lo and max(levels[lo:hi]) < silent:
+                dropped += 1
+                continue
+        kept.append(seg)
+    return kept, dropped
+
+
 def _drop_per_segment_bleed(mic_segments: list, system_segments: list):
     """Drop mic segments that are an echo of the system channel.
 
@@ -4591,8 +4668,24 @@ class WhisperTranscriber:
             diagnostics: dict = {
                 "mic_segments": len(mic_segments or []),
                 "mic_segments_dropped_as_echo": 0,
+                "segments_dropped_as_phantom": 0,
                 "channel_bleed_collapsed": False,
             }
+            # Short lines with no sound under them go first, so an invented
+            # word never counts as an echo of the other side either.
+            for label in ("mic", "system"):
+                segs = mic_segments if label == "mic" else system_segments
+                path = mic_path if label == "mic" else system_path
+                if segs and path:
+                    segs, gone = _drop_phantom_segments(segs, path)
+                    diagnostics["segments_dropped_as_phantom"] += gone
+                    if label == "mic":
+                        mic_segments = segs
+                        diagnostics["mic_segments"] = len(mic_segments)
+                    else:
+                        system_segments = segs
+            if diagnostics["segments_dropped_as_phantom"]:
+                logger.info(f"Dropped {diagnostics['segments_dropped_as_phantom']} short line(s) with no sound under them")
             if mic_segments and system_segments:
                 mic_segments, system_segments = _drop_per_segment_bleed(
                     mic_segments, system_segments,

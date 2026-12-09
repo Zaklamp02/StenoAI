@@ -171,3 +171,50 @@ class SidecarTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CompanyNamesTests(unittest.TestCase):
+    """Companies from attendee email domains (ported from Yogurt's companyOf)."""
+
+    def test_company_of_work_addresses(self):
+        from src.meeting_context import company_of
+        self.assertEqual(company_of("j@desch-plantpak.nl"), "Desch-Plantpak")
+        self.assertEqual(company_of("a@mail.acme.co.uk"), "Acme")
+        self.assertEqual(company_of("Ann <ann@youwe.nl>"), "Youwe")
+
+    def test_mail_providers_and_unsure_names_are_none(self):
+        from src.meeting_context import company_of
+        for email in ("x@gmail.com", "x@outlook.com", "x@ziggo.nl", "x@ab.io",
+                      "x@1and1.com", "not-an-email", None, "x@localhost"):
+            self.assertIsNone(company_of(email), email)
+
+    def test_companies_from_organizer_and_present_attendees_only(self):
+        event = synthetic_event(
+            organizer={"name": "Anna", "email": "anna@youwe.nl"},
+            attendees=[
+                {"status": "accepted", "name": "Piet", "email": "piet@desch-plantpak.nl"},
+                {"status": "accepted", "name": "Sam", "email": "sam@gmail.com", "self": True},
+                {"status": "declined", "name": "Mark", "email": "mark@absent-corp.com"},
+            ],
+        )
+        ctx = build_meeting_context(event)
+        self.assertEqual(ctx.companies, ["Youwe", "Desch-Plantpak"])
+
+    def test_companies_reach_the_summary_and_speech_prompts(self):
+        event = synthetic_event(
+            organizer={"name": "Anna de Vries", "email": "anna@youwe.nl"},
+            attendees=[{"status": "accepted", "name": "Piet Jansen", "email": "piet@desch-plantpak.nl"}],
+        )
+        ctx = build_meeting_context(event)
+        self.assertIn("Companies (from attendee email addresses): Youwe, Desch-Plantpak", ctx.render(4000))
+        prompt = ctx.vocabulary_prompt()
+        self.assertIn("Youwe", prompt)
+        self.assertIn("Desch-Plantpak", prompt)
+        # Companies come after the people in the meeting.
+        self.assertLess(prompt.index("Piet Jansen"), prompt.index("Youwe"))
+
+    def test_a_company_that_is_already_a_word_list_word_is_not_repeated(self):
+        from src.wordlist import WordlistEntry
+        event = synthetic_event(attendees=[{"status": "accepted", "name": "Piet", "email": "piet@youwe.nl"}])
+        ctx = build_meeting_context(event, wordlist=[WordlistEntry("Youwe", "")])
+        self.assertEqual(ctx.vocabulary_prompt().count("Youwe"), 1)
