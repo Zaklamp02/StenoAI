@@ -9668,6 +9668,49 @@ def set_storage_path(storage_path):
         print(json.dumps({"success": False, "error": "Failed to set storage path"}))
 
 
+@cli.command(name='get-mcp-settings')
+def get_mcp_settings():
+    """AI app access settings (JSON)."""
+    from src.config import get_config
+    print(json.dumps({"success": True, **get_config().get_mcp_settings()}))
+
+
+@cli.command(name='set-mcp-settings')
+@click.option('--enabled', type=click.BOOL, default=None)
+@click.option('--allow-changes', type=click.BOOL, default=None)
+def set_mcp_settings(enabled, allow_changes):
+    """Turn AI app access, and AI app changes, on or off."""
+    from src.config import get_config
+    cfg = get_config()
+    ok = cfg.set_mcp_settings(enabled=enabled, allow_changes=allow_changes)
+    print(json.dumps({"success": bool(ok), **cfg.get_mcp_settings()}))
+
+
+@cli.command(name='mcp')
+def mcp():
+    """Serve the user's notes to an AI app over MCP (stdio). The AI app starts
+    this command itself; it answers only while Settings allows it."""
+    # stdout carries protocol messages only: everything else that prints goes
+    # to stderr, which MCP clients keep as a log.
+    protocol_out = sys.stdout
+    sys.stdout = sys.stderr
+    from src.config import get_config, get_data_dirs
+    from src.mcp_server import Notes, Server, serve
+    config_path = get_config().config_path
+
+    def settings():
+        # Read from disk on every call, so the Settings switch applies at once.
+        try:
+            raw = json.loads(Path(config_path).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {"enabled": False, "allow_changes": False}
+        enabled = raw.get("mcp_enabled") is True
+        return {"enabled": enabled, "allow_changes": enabled and raw.get("mcp_allow_changes") is True}
+
+    server = Server(Notes(get_data_dirs()["output"], _parse_meeting_markdown), settings)
+    serve(server, stdin=sys.stdin, stdout=protocol_out)
+
+
 @cli.command()
 def list_folders():
     """List all folders"""

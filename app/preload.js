@@ -235,6 +235,13 @@ const stenoai = {
     removeMeeting: (summaryFile, folderId) => invoke('remove-meeting-from-folder', summaryFile, folderId),
   },
 
+  // AI app access over MCP (mcp-ipc.js, src/mcp_server.py).
+  mcp: {
+    getSettings: () => invoke('mcp-get-settings'),
+    setSettings: (patch) => invoke('mcp-set-settings', patch),
+    clientConfig: () => invoke('mcp-client-config'),
+  },
+
   templates: {
     list: () => invoke('list-templates'),
     save: (template) => invoke('save-template', template),

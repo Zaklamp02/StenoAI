@@ -1160,6 +1160,12 @@ export interface WatchedFile {
 export type WatchedFoldersListing = { folders: WatchedFolder[]; files: WatchedFile[] };
 
 // ---------- bridge shape ----------
+/** AI app access over MCP (src/mcp_server.py). */
+export interface McpSettings {
+  enabled: boolean;
+  allow_changes: boolean;
+}
+
 type RequestFn<Args extends unknown[], Res> = (...args: Args) => Promise<Res>;
 type SendFn<Args extends unknown[]> = (...args: Args) => void;
 type Subscribe<P = void> = (cb: (payload: P) => void) => () => void;
@@ -1375,6 +1381,12 @@ export interface StenoaiBridge {
       [summaryFile: string, folderId: string],
       Result<Record<string, never>>
     >;
+  };
+
+  mcp: {
+    getSettings: RequestFn<[], Result<McpSettings>>;
+    setSettings: RequestFn<[patch: { enabled?: boolean; allowChanges?: boolean }], Result<McpSettings>>;
+    clientConfig: RequestFn<[], Result<{ command: string; args: string[]; json: string }>>;
   };
 
   templates: {
