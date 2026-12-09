@@ -358,6 +358,16 @@ export function Sidebar({
             <span className="flex-1 truncate">Home</span>
           </button>
 
+          <button
+            type="button"
+            className={cn('sb-row', currentRoute === '/calendar' && 'active')}
+            aria-current={currentRoute === '/calendar' ? 'page' : undefined}
+            onClick={() => navigate('/calendar')}
+          >
+            <CalendarDays className="size-[14px]" />
+            <span className="flex-1 truncate">{t('sidebar.calendar')}</span>
+          </button>
+
           <div
             className={cn(dragOverAllMeetings && 'rounded bg-[color:var(--surface-hover)]')}
             onDragOver={(e) => {
@@ -415,16 +425,6 @@ export function Sidebar({
           >
             <Blocks className="size-[14px]" />
             <span className="flex-1 truncate">{AGENTS_COPY.nav}</span>
-          </button>
-
-          <button
-            type="button"
-            className={cn('sb-row', currentRoute === '/calendar' && 'active')}
-            aria-current={currentRoute === '/calendar' ? 'page' : undefined}
-            onClick={() => navigate('/calendar')}
-          >
-            <CalendarDays className="size-[14px]" />
-            <span className="flex-1 truncate">{t('sidebar.calendar')}</span>
           </button>
 
           <button
