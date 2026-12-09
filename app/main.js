@@ -70,6 +70,7 @@ const { createTeardownRegistry } = require('./teardown');
 const { registerFoldersIpc, registerFolderSuggestionIpc } = require('./folders-ipc');
 const { registerFoldersIpc } = require('./folders-ipc');
 const { registerBackupIpc } = require('./backup-ipc');
+const { registerMcpIpc } = require('./mcp-ipc');
 const { registerSettingsIpc } = require('./settings-ipc');
 const { registerMeetingTransferIpc, copyRegularFile } = require('./meeting-transfer-ipc');
 const { STORE_DOCUMENT_LIMIT } = require('./meeting-transfer-store');
@@ -8667,6 +8668,7 @@ registerBackupIpc({
   getAppVersion: () => app.getVersion(),
   isE2E: IS_E2E,
 });
+registerMcpIpc({ ipcMain, runPythonScript, getBackendPath });
 registerFoldersIpc({
   ipcMain,
   runPythonScript,

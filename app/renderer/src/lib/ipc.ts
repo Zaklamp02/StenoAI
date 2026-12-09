@@ -1188,6 +1188,10 @@ export interface BackupRestoreResult {
   chats_added: number;
   words_added: number;
   templates_added: number;
+/** AI app access over MCP (src/mcp_server.py). */
+export interface McpSettings {
+  enabled: boolean;
+  allow_changes: boolean;
 }
 
 type RequestFn<Args extends unknown[], Res> = (...args: Args) => Promise<Res>;
@@ -1418,6 +1422,12 @@ export interface StenoaiBridge {
     estimate: RequestFn<[], Result<BackupEstimate>>;
     exportTo: RequestFn<[includeRecordings: boolean], Result<{ path: string; manifest: { notes: number } }>>;
     restore: RequestFn<[], Result<BackupRestoreResult>>;
+  };
+
+  mcp: {
+    getSettings: RequestFn<[], Result<McpSettings>>;
+    setSettings: RequestFn<[patch: { enabled?: boolean; allowChanges?: boolean }], Result<McpSettings>>;
+    clientConfig: RequestFn<[], Result<{ command: string; args: string[]; json: string }>>;
   };
 
   templates: {

@@ -12,6 +12,7 @@ import {
 } from '@/hooks/useSettings';
 import { COMPACT_BTN, SectionHeading } from './primitives';
 import { WatchedFoldersSection } from './WatchedFoldersSection';
+import { AiAppsSection } from './AiAppsSection';
 import { CalendarSettings } from './CalendarSettings';
 import { useMutation } from '@tanstack/react-query';
 import { ipc } from '@/lib/ipc';
@@ -128,6 +129,7 @@ export function IntegrationsTab() {
         {retry.isSuccess && <p className="mt-2 text-sm">{t('integrationsTab.sync_checked_per_note_status_shows_any')}</p>}
       </div>}
       <WatchedFoldersSection />
+      <AiAppsSection />
     </section>
   );
 }

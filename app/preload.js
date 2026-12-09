@@ -251,6 +251,13 @@ const stenoai = {
     restore: () => invoke('backup-import'),
   },
 
+  // AI app access over MCP (mcp-ipc.js, src/mcp_server.py).
+  mcp: {
+    getSettings: () => invoke('mcp-get-settings'),
+    setSettings: (patch) => invoke('mcp-set-settings', patch),
+    clientConfig: () => invoke('mcp-client-config'),
+  },
+
   templates: {
     list: () => invoke('list-templates'),
     save: (template) => invoke('save-template', template),

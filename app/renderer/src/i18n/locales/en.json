@@ -315,5 +315,15 @@
   "backup.restored_nothing": "Everything in this backup is already here.",
   "backup.restored_one": "Restored 1 note.",
   "backup.restored_other": "Restored {{count}} notes.",
-  "backup.restored_skipped": "{{count}} files were already here and were left as they are."
+  "backup.restored_skipped": "{{count}} files were already here and were left as they are.",
+  "aiApps.heading": "AI apps",
+  "aiApps.read_label": "Let AI apps read your notes",
+  "aiApps.read_description": "Apps such as Claude or Cursor on this computer can list, search and read your notes, summaries and transcripts over MCP. Nothing leaves this computer unless that app sends it to its own AI.",
+  "aiApps.changes_label": "Let AI apps make changes",
+  "aiApps.changes_description": "They can also rename notes and file them into folders. They can never delete anything.",
+  "aiApps.connect_label": "Connect an AI app",
+  "aiApps.connect_description": "Copy this setup and add it to the app's MCP settings (in Claude: Settings, Developer, Edit config). Turning access off here stops it at once.",
+  "aiApps.copy_config": "Copy setup",
+  "aiApps.copied": "Copied",
+  "aiApps.save_failed": "Could not save this setting."
 }

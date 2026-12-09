@@ -2016,6 +2016,21 @@ class Config:
         self._config["notifications_enabled"] = enabled
         return self._save()
 
+    def get_mcp_settings(self) -> dict:
+        """AI app access (src/mcp_server.py): off unless the user turned it on;
+        changes need their own switch on top."""
+        enabled = self._config.get("mcp_enabled") is True
+        return {"enabled": enabled, "allow_changes": enabled and self._config.get("mcp_allow_changes") is True}
+
+    def set_mcp_settings(self, enabled: Optional[bool] = None, allow_changes: Optional[bool] = None) -> bool:
+        if enabled is not None:
+            self._config["mcp_enabled"] = bool(enabled)
+            if not enabled:
+                self._config["mcp_allow_changes"] = False
+        if allow_changes is not None:
+            self._config["mcp_allow_changes"] = bool(allow_changes)
+        return self._save()
+
     def get_record_hotkey_enabled(self) -> bool:
         """Get whether the global record shortcut is registered at startup.
 

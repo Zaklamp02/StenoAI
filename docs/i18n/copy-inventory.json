@@ -3034,6 +3034,23 @@
         "settings"
       ]
     },
+    "renderer/src/routes/settings/AiAppsSection.tsx": {
+      "copy": [
+        "AI apps",
+        "Apps such as Claude or Cursor on this computer can list, search and read your notes, summaries and transcripts over MCP. Nothing leaves this computer unless that app sends it to its own AI.",
+        "Connect an AI app",
+        "Copied",
+        "Copy setup",
+        "Copy this setup and add it to the app's MCP settings (in Claude: Settings, Developer, Edit config). Turning access off here stops it at once.",
+        "Could not save this setting.",
+        "Could not save this setting.",
+        "Let AI apps make changes",
+        "Let AI apps make changes",
+        "Let AI apps read your notes",
+        "Let AI apps read your notes",
+        "They can also rename notes and file them into folders. They can never delete anything."
+      ]
+    },
     "renderer/src/routes/settings/AiSetupPresets.tsx": {
       "copy": [
         "AWS Bedrock",
