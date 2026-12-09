@@ -3250,6 +3250,39 @@
         "whisper-1"
       ]
     },
+    "renderer/src/routes/settings/BackupSettings.tsx": {
+      "copy": [
+        "Adds what this computer does not have yet. Nothing here is changed or removed. Settings and API keys are not part of a backup.",
+        "Back up",
+        "Back up…",
+        "Backing up…",
+        "Everything in this backup is already here.",
+        "Include recordings",
+        "Include recordings",
+        "One file with your 1 note, transcripts, folders, chats, word list and templates ({{…}}).",
+        "One file with your notes, transcripts, folders, chats, word list and templates.",
+        "One file with your {{…}} notes, transcripts, folders, chats, word list and templates ({{…}}).",
+        "Restore from a backup",
+        "Restored 1 note.",
+        "Restored {{…}} notes.",
+        "Restore…",
+        "Restoring…",
+        "Saved to {{…}}",
+        "The backup could not be restored.",
+        "The backup could not be restored.",
+        "The backup could not be saved.",
+        "The backup could not be saved.",
+        "{{…}} GB",
+        "{{…}} KB",
+        "{{…}} MB",
+        "{{…}} files were already here and were left as they are.",
+        "{{…}} of audio. Turn off for a smaller file."
+      ],
+      "uncertain": [
+        "export",
+        "restore"
+      ]
+    },
     "renderer/src/routes/settings/CalendarSettings.tsx": {
       "copy": [
         "Apple Calendar",

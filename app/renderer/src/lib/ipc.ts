@@ -1170,6 +1170,24 @@ export type WatchedFoldersListing = { folders: WatchedFolder[]; files: WatchedFi
 export interface FolderSuggestion {
   folderId: string;
   folderName: string;
+/** What a backup would hold (src/backup.py estimate). */
+export interface BackupEstimate {
+  notes: number;
+  notes_bytes: number;
+  recordings_bytes: number;
+  total_bytes: number;
+}
+
+/** What a restore added (src/backup.py import_backup). */
+export interface BackupRestoreResult {
+  notes_added: number;
+  notes_in_backup: number | null;
+  files_added: number;
+  files_skipped: number;
+  folders_added: number;
+  chats_added: number;
+  words_added: number;
+  templates_added: number;
 }
 
 type RequestFn<Args extends unknown[], Res> = (...args: Args) => Promise<Res>;
@@ -1394,6 +1412,12 @@ export interface StenoaiBridge {
     >;
     suggestion: RequestFn<[summaryFile: string], Result<{ suggestion: FolderSuggestion | null }>>;
     dismissSuggestion: RequestFn<[summaryFile: string], Result<Record<string, never>>>;
+  };
+
+  backup: {
+    estimate: RequestFn<[], Result<BackupEstimate>>;
+    exportTo: RequestFn<[includeRecordings: boolean], Result<{ path: string; manifest: { notes: number } }>>;
+    restore: RequestFn<[], Result<BackupRestoreResult>>;
   };
 
   templates: {
