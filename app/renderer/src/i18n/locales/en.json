@@ -81,7 +81,7 @@
   "sidebar.calendar": "Calendar",
   "sidebar.people": "People",
   "sidebar.wordlist": "Wordlist",
-  "wordlist.description": "Words speech recognition often gets wrong, like names and product terms. The word goes to the speech engine where it takes a word list, and the word with its note goes to the summary model, which uses the note to work out what was meant. Transcripts are never rewritten. Put the words that get misheard most at the top.",
+  "wordlist.description": "Words speech recognition often gets wrong, like names and product terms. The word goes to the speech engine where it takes a word list, and the word with its note goes to the summary model, which uses the note to work out what was meant. New transcripts spell each word the way you wrote it here. Put the words that get misheard most at the top.",
   "wordlist.people_title": "People",
   "wordlist.people_description": "Everyone you have named in a meeting. These names are used as keywords too, so you don't need to add them above. Manage them on the People page.",
   "wordlist.empty": "No words yet. Add a name or term that keeps getting misheard.",

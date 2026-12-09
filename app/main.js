@@ -4789,6 +4789,8 @@ ipcMain.handle('delete-meeting', async (event, meetingData) => {
     if (stem) {
       const dataRoot = path.dirname(outputDir); // summary is in <base>/output/
       ancillaryCandidates.push(path.join(dataRoot, 'transcripts', `${stem}_transcript.txt`));
+      // The engine's own text, kept when the word-list spelling pass changed it.
+      ancillaryCandidates.push(path.join(dataRoot, 'transcripts', `${stem}_transcript_raw.txt`));
       const recordingsDir = path.join(dataRoot, 'recordings');
       try {
         for (const name of fs.readdirSync(recordingsDir)) {

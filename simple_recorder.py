@@ -104,6 +104,22 @@ def resolve_output_language(
     return "en"
 
 
+
+def _apply_wordlist_spelling(transcript_text, diarised_text):
+    """Both transcript texts with the user's word-list spelling applied
+    (src.wordlist.spell_words). Returns them unchanged when there is no list
+    or the pass fails: spelling is never a reason to lose a transcript."""
+    try:
+        from src.wordlist import load_wordlist, spell_words, wordlist_words
+        words = wordlist_words(load_wordlist())
+        if not words:
+            return transcript_text, diarised_text
+        return (spell_words(transcript_text, words) if transcript_text else transcript_text,
+                spell_words(diarised_text, words) if diarised_text else diarised_text)
+    except Exception as e:
+        logger.warning(f"Word-list spelling skipped: {type(e).__name__}")
+        return transcript_text, diarised_text
+
 def _apply_chinese_variant(text: Optional[str]) -> Optional[str]:
     """Convert ``text`` to the user's selected Chinese script, if any.
 
@@ -697,6 +713,20 @@ Summary output language: {config.get_language_name(output_language)}
         return transcript_path
 
     @staticmethod
+    def _write_raw_transcript_if_changed(transcript_path: Path, raw: Optional[str], saved: Optional[str]) -> None:
+        """Keep the engine's own text as ``<stem>_transcript_raw.txt`` when the
+        word-list spelling pass changed it, and drop a stale one when it did not.
+        Never raises: the transcript itself is already saved."""
+        raw_path = transcript_path.with_name(transcript_path.stem + "_raw.txt")
+        try:
+            if raw and saved and raw != saved:
+                raw_path.write_text(raw, encoding="utf-8")
+            elif raw_path.exists():
+                raw_path.unlink()
+        except OSError as e:
+            logger.warning(f"Could not keep the raw transcript: {type(e).__name__}")
+
+    @staticmethod
     def _load_user_notes(session_name: str, output_dir) -> Optional[str]:
         """Load user notes file saved by Electron during recording."""
         safe_name = re.sub(r'[^a-zA-Z0-9_-]', '_', session_name)
@@ -841,6 +871,11 @@ Summary output language: {config.get_language_name(output_language)}
         transcript_text = _apply_chinese_variant(transcript_text)
         diarised_text = _apply_chinese_variant(diarised_text)
 
+        # Spell the user's word-list words their way (Parakeet takes no prompt).
+        # The text as the engine heard it is kept next to the transcript.
+        raw_transcript = diarised_text if diarised_text else transcript_text
+        transcript_text, diarised_text = _apply_wordlist_spelling(transcript_text, diarised_text)
+
         output_language = self._resolve_output_language(
             configured_language, detected_language, transcript_text=diarised_text or transcript_text
         )
@@ -856,6 +891,7 @@ Summary output language: {config.get_language_name(output_language)}
             output_language=output_language,
         )
 
+        self._write_raw_transcript_if_changed(transcript_path, raw_transcript, saved_transcript)
         print(f"📄 Transcript saved: {transcript_path}")
 
         return {

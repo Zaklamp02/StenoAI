@@ -1,5 +1,6 @@
 """User word list: parsing, and how it reaches the speech prompt and the summary prompt."""
 
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -194,3 +195,76 @@ class NoteContextWordlistTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SpellWordsTests(unittest.TestCase):
+    """src.wordlist.spell_words: the transcript spelling pass (ported from Yogurt)."""
+
+    def spell(self, text, *words):
+        from src.wordlist import spell_words
+        return spell_words(text, list(words))
+
+    def test_any_case_becomes_the_listed_spelling(self):
+        self.assertEqual(self.spell("we use posthog and POSTHOG", "PostHog"), "we use PostHog and PostHog")
+
+    def test_a_word_heard_split_by_a_space_or_hyphen(self):
+        self.assertEqual(self.spell("the post hog and open-ai teams", "PostHog", "OpenAI"),
+                         "the PostHog and OpenAI teams")
+
+    def test_short_words_only_match_whole_words(self):
+        self.assertEqual(self.spell("she said ai is fine", "AI"), "she said AI is fine")
+        self.assertEqual(self.spell("said", "AI"), "said")
+
+    def test_long_words_may_be_one_letter_off_with_the_same_first_letter(self):
+        self.assertEqual(self.spell("Frigate shipped it", "Frigade"), "Frigade shipped it")
+        self.assertEqual(self.spell("post hoc numbers", "PostHog"), "PostHog numbers")
+
+    def test_fuzzy_never_changes_the_first_letter_or_short_words(self):
+        self.assertEqual(self.spell("Brigade shipped it", "Frigade"), "Brigade shipped it")
+        self.assertEqual(self.spell("Dash called", "Desch"), "Dash called")
+
+    def test_two_letters_off_is_left_alone(self):
+        self.assertEqual(self.spell("Frigateer", "Frigade"), "Frigateer")
+
+    def test_idempotent_with_a_word_that_extends_another(self):
+        once = self.spell("Steno AI and steno", "Steno AI")
+        self.assertEqual(once, "Steno AI and steno")
+        self.assertEqual(self.spell(once, "Steno AI"), once)
+
+    def test_speaker_labels_and_punctuation_survive(self):
+        text = "[You] I asked post hog.\n[Speaker 2] Posthog, yes!"
+        self.assertEqual(self.spell(text, "PostHog"), "[You] I asked PostHog.\n[Speaker 2] PostHog, yes!")
+
+    def test_no_words_or_no_text_is_a_no_op(self):
+        self.assertEqual(self.spell("hello"), "hello")
+        self.assertEqual(self.spell("", "PostHog"), "")
+
+    def test_regex_characters_in_a_word_are_literal(self):
+        self.assertEqual(self.spell("we ship c++ today", "C++"), "we ship C++ today")
+
+
+class TranscriptSpellingWiringTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.env = mock.patch.dict(os.environ, {"STENOAI_USER_DATA_DIR": self.tmp.name})
+        self.env.start()
+        self.addCleanup(self.env.stop)
+
+    def test_applied_to_both_texts_when_a_list_exists(self):
+        from simple_recorder import _apply_wordlist_spelling
+        Path(self.tmp.name, "wordlist.txt").write_text("PostHog: analytics\n", encoding="utf-8")
+        self.assertEqual(_apply_wordlist_spelling("post hog", "[You] posthog"), ("PostHog", "[You] PostHog"))
+
+    def test_no_list_returns_the_texts_unchanged(self):
+        from simple_recorder import _apply_wordlist_spelling
+        self.assertEqual(_apply_wordlist_spelling("post hog", None), ("post hog", None))
+
+    def test_raw_sidecar_written_only_when_changed_and_removed_when_stale(self):
+        from simple_recorder import MeetingPipeline
+        transcript = Path(self.tmp.name, "m_transcript.txt")
+        raw = Path(self.tmp.name, "m_transcript_raw.txt")
+        MeetingPipeline._write_raw_transcript_if_changed(transcript, "post hog", "PostHog")
+        self.assertEqual(raw.read_text(encoding="utf-8"), "post hog")
+        MeetingPipeline._write_raw_transcript_if_changed(transcript, "same", "same")
+        self.assertFalse(raw.exists())

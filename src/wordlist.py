@@ -18,7 +18,9 @@ How an entry is used:
 * the word and its note go into the summary prompt, so the model can work out
   what a misheard word meant.
 
-The transcript itself is never rewritten. The file lives outside the
+A new transcript also gets a spelling pass (``spell_words``) that writes each
+listed word the way the user spelled it; the engine's own text is kept next to
+it as ``<stem>_transcript_raw.txt``. The file lives outside the
 repository because it usually holds client and colleague names.
 
 Pure apart from reading the file, and never raises: a summary or a transcription
@@ -93,3 +95,87 @@ def load_wordlist(path: Optional[Path] = None) -> list[WordlistEntry]:
 
 def wordlist_words(entries: Iterable[WordlistEntry]) -> list[str]:
     return [e.word for e in entries]
+
+
+# --- Spelling pass --------------------------------------------------------
+#
+# Engines without a prompt hook (Parakeet) never see the word list, so a new
+# transcript gets one deterministic pass that writes each listed word the way
+# the user spelled it. Ported from Yogurt's dictation spelling
+# (FrigadeHQ/yogurt, app/src/main/dictation/words.ts, MIT).
+#
+# * any case, and a word heard split by a space or hyphen ("post hog",
+#   "open-ai"), as long as the edges are whole words ("AI" never matches
+#   inside "said");
+# * a word of SPELL_FUZZY_FROM letters or more may also be heard one letter
+#   added, dropped or changed ("Frigate" for "Frigade"), one word or two heard
+#   apart, but only when it starts with the same letter.
+#
+# Idempotent: a listed word always matches itself and is written back
+# unchanged, so running it again (a re-transcription) never stacks edits.
+
+import re as _re
+
+SPELL_FUZZY_FROM = 6
+
+_WORD_CHAR = r"[^\W_]"  # a letter or digit, any script
+
+
+def _plain(s: str) -> str:
+    return "".join(ch for ch in s.casefold() if ch.isalnum())
+
+
+def _one_off(a: str, b: str) -> bool:
+    """At most one letter added, dropped or changed between ``a`` and ``b``."""
+    if abs(len(a) - len(b)) > 1:
+        return False
+    i = 0
+    while i < len(a) and i < len(b) and a[i] == b[i]:
+        i += 1
+    return (a[i + 1:] == b[i + 1:]) or (a[i + 1:] == b[i:]) or (a[i:] == b[i + 1:])
+
+
+def spell_words(text: str, words: Iterable[str]) -> str:
+    """``text`` with every listed word written as the user spelled it."""
+    if not text:
+        return text
+    words = [w for w in (str(w).strip() for w in words) if w]
+    if not words:
+        return text
+    out = text
+    for word in words:
+        letters = [ch for ch in word if not ch.isspace() and ch != "-"]
+        if not letters:
+            continue
+        body = "[ -]?".join(_re.escape(ch) for ch in letters)
+        pattern = _re.compile(rf"(?<!{_WORD_CHAR}){body}(?!{_WORD_CHAR})", _re.IGNORECASE)
+        out = pattern.sub(lambda _m, w=word: w, out)
+
+    fuzzy = [(w, _plain(w)) for w in words]
+    fuzzy = [(w, p) for w, p in fuzzy if len(p) >= SPELL_FUZZY_FROM]
+    if not fuzzy:
+        return out
+    spans = [(m.start(), m.end(), m.group(0).casefold()) for m in _re.finditer(r"[^\W_]+", out)]
+    edits: list[tuple[int, int, str]] = []
+    i = 0
+    while i < len(spans):
+        matched = False
+        for n in (2, 1):
+            if i + n > len(spans):
+                continue
+            last = spans[i + n - 1]
+            if n == 2 and out[spans[i][1]:last[0]] not in (" ", "-"):
+                continue
+            heard = "".join(s[2] for s in spans[i:i + n])
+            hit = next((w for w, p in fuzzy
+                        if heard != p and heard[:1] == p[:1] and _one_off(heard, p)), None)
+            if hit:
+                edits.append((spans[i][0], last[1], hit))
+                i += n
+                matched = True
+                break
+        if not matched:
+            i += 1
+    for start, end, word in reversed(edits):
+        out = out[:start] + word + out[end:]
+    return out
