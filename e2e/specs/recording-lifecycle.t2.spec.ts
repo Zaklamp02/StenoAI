@@ -50,7 +50,10 @@ test('recording state machine: start -> pause -> resume -> stop is reflected in 
   const realDirBefore = fileSig(realUserDataDir());
   enableDeterministicRecording(userDataDir);
 
-  const { page } = await launchApp();
+  const { app, page } = await launchApp();
+  // Idle sleep is held off exactly while a meeting records (keep-awake.js).
+  const keptAwake = () =>
+    app.evaluate(() => Boolean((globalThis as { __stenoaiKeepAwake?: { active(): boolean } }).__stenoaiKeepAwake?.active()));
 
   // The deterministic capture path drives real getUserMedia/getDisplayMedia, so
   // it needs OS loopback support (macOS >= 14.4 / Windows >= 10) to exercise the
@@ -78,6 +81,7 @@ test('recording state machine: start -> pause -> resume -> stop is reflected in 
   expect(idle.hasRecording).toBe(false);
   expect(idle.isPaused).toBe(false);
   expect(idle.sessionName).toBeNull();
+  expect(await keptAwake()).toBe(false);
 
   // Start -> recording.
   const started = await page.evaluate(() =>
@@ -88,6 +92,7 @@ test('recording state machine: start -> pause -> resume -> stop is reflected in 
   expect(recording.hasRecording).toBe(true);
   expect(recording.isPaused).toBe(false);
   expect(recording.sessionName).toBe('E2E Lifecycle');
+  await expect.poll(keptAwake).toBe(true);
 
   // Starting again while recording is rejected (no double recordings).
   const dup = await page.evaluate(() =>
@@ -102,6 +107,8 @@ test('recording state machine: start -> pause -> resume -> stop is reflected in 
   expect(paused.success).toBe(true);
   await expect.poll(async () => (await queue(page)).isPaused).toBe(true);
   expect((await queue(page)).hasRecording).toBe(true);
+  // A paused meeting is still a meeting: the computer stays awake.
+  expect(await keptAwake()).toBe(true);
 
   // Resume -> recording.
   const resumed = await page.evaluate(() =>
@@ -119,6 +126,7 @@ test('recording state machine: start -> pause -> resume -> stop is reflected in 
   const finalState = await queue(page);
   expect(finalState.isPaused).toBe(false);
   expect(finalState.sessionName).toBeNull();
+  await expect.poll(keptAwake).toBe(false);
 
   // Keystone: the real user-data dir is byte-for-byte untouched.
   expect(fileSig(realUserDataDir())).toBe(realDirBefore);
