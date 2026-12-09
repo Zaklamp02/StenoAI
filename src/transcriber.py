@@ -978,6 +978,11 @@ PHANTOM_FRAME_S = 0.1          # level frames
 PHANTOM_AROUND_S = 0.3         # margin either side: short-word timings are rough
 PHANTOM_FLOOR_PERCENTILE = 20  # the channel's noise floor
 PHANTOM_SILENT_X_FLOOR = 1.8   # loudest frame under this many times the floor: nobody spoke
+# Only a channel with real quiet in it (a floor under about -40 dBFS) can say
+# a line had no sound under it. Where sound never stops (continuous speech,
+# music, a steady tone) the 20th percentile is that sound itself, and every
+# short line would read as silent.
+PHANTOM_QUIET_FLOOR = 0.01
 
 
 def _channel_frame_levels(wav_path) -> Optional[list]:
@@ -1024,6 +1029,8 @@ def _drop_phantom_segments(segments: list, wav_path) -> tuple:
         import numpy as np
         floor = float(np.percentile(levels, PHANTOM_FLOOR_PERCENTILE))
     except Exception:
+        return segments, 0
+    if floor >= PHANTOM_QUIET_FLOOR:
         return segments, 0
     silent = max(floor * PHANTOM_SILENT_X_FLOOR, MIN_RMS_THRESHOLD)
     kept, dropped = [], 0
