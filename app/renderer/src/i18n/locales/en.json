@@ -325,5 +325,11 @@
   "aiApps.connect_description": "Copy this setup and add it to the app's MCP settings (in Claude: Settings, Developer, Edit config). Turning access off here stops it at once.",
   "aiApps.copy_config": "Copy setup",
   "aiApps.copied": "Copied",
-  "aiApps.save_failed": "Could not save this setting."
+  "aiApps.save_failed": "Could not save this setting.",
+  "settings.ai.callNames.label": "Names from the call app",
+  "settings.ai.callNames.description": "While you record a Zoom, Teams, Meet or Webex call, StenoAI reads who the call shows talking, so the other side's speakers get their names. Read-only, and it stays on this Mac.",
+  "settings.ai.callNames.permission": "Allow StenoAI under Privacy & Security > Accessibility in System Settings.",
+  "settings.ai.callNames.openSettings": "Open System Settings",
+  "settings.ai.callNames.check": "Check again",
+  "settings.ai.callNames.saveError": "Couldn't save this setting. Try again."
 }

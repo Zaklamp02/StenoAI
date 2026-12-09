@@ -77,6 +77,7 @@ import { ModelCard, formatModelSize, isDefaultModel, parsePullPercent } from './
 import { modelMayExceedMemory } from './model-memory';
 import { LANGUAGES_PARAKEET, LANGUAGES_WHISPER } from './languages';
 import { AiSetupPresets } from './AiSetupPresets';
+import { CallNamesSetting } from './CallNamesSetting';
 
 export function AiTab() {
   return (
@@ -89,6 +90,7 @@ export function AiTab() {
 
       <SectionHeading>{t('settings.ai.stages.speakers')}</SectionHeading>
       <SpeakerSeparationSetting />
+      <CallNamesSetting />
       <SpeakerIdentificationSetting noBorder />
 
       <SectionHeading>{t('settings.ai.stages.notes')}</SectionHeading>

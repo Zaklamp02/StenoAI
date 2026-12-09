@@ -752,6 +752,14 @@ export type GetTranscriptionEngineResponse = Result<{
 /** macOS speaker-diarization engine (Config.VALID_DIARIZATION_ENGINES). */
 export type DiarizationEngine = 'sortformer' | 'nemotron3';
 
+/** Speaker names from the call app (macOS): the setting, whether this
+ * computer can do it, and whether Accessibility is allowed. */
+export interface CallNamesSettings {
+  enabled: boolean;
+  available: boolean;
+  trusted: boolean;
+}
+
 export type GetDiarizationEngineResponse = Result<{
   engine: DiarizationEngine;
   valid_engines: DiarizationEngine[];
@@ -1498,6 +1506,12 @@ export interface StenoaiBridge {
   diarizationEngine: {
     get: RequestFn<[], GetDiarizationEngineResponse>;
     set: RequestFn<[engine: DiarizationEngine], SetDiarizationEngineResponse>;
+  };
+
+  callNames: {
+    get: RequestFn<[], Result<CallNamesSettings>>;
+    set: RequestFn<[enabled: boolean], Result<CallNamesSettings>>;
+    openAccessibility: RequestFn<[], Result<object>>;
   };
 
   openaiAsr: {

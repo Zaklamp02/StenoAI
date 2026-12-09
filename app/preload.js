@@ -324,6 +324,13 @@ const stenoai = {
     set: (engine) => invoke('set-diarization-engine', engine),
   },
 
+  // Speaker names from the call app (macOS; app/call-names-ipc.js).
+  callNames: {
+    get: () => invoke('call-names-get'),
+    set: (enabled) => invoke('call-names-set', enabled),
+    openAccessibility: () => invoke('call-names-open-accessibility'),
+  },
+
   openaiAsr: {
     getConfig: () => invoke('get-openai-asr-config'),
     // cfg may include any subset of { api_url, model } - the key is NOT set
