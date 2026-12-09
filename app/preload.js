@@ -235,6 +235,13 @@ const stenoai = {
     removeMeeting: (summaryFile, folderId) => invoke('remove-meeting-from-folder', summaryFile, folderId),
   },
 
+  // One-zip backup and restore (backup-ipc.js, src/backup.py).
+  backup: {
+    estimate: () => invoke('backup-estimate'),
+    exportTo: (includeRecordings) => invoke('backup-export', includeRecordings),
+    restore: () => invoke('backup-import'),
+  },
+
   templates: {
     list: () => invoke('list-templates'),
     save: (template) => invoke('save-template', template),

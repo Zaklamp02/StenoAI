@@ -9668,6 +9668,53 @@ def set_storage_path(storage_path):
         print(json.dumps({"success": False, "error": "Failed to set storage path"}))
 
 
+@cli.command(name='backup-estimate')
+def backup_estimate():
+    """How many notes and bytes a backup would hold (JSON)."""
+    from src.backup import estimate
+    try:
+        print(json.dumps({"success": True, **estimate()}))
+    except Exception as e:
+        print(json.dumps({"success": False, "error": safe_error_text(e)}))
+
+
+@cli.command(name='backup-export')
+@click.argument('dest')
+@click.option('--no-recordings', is_flag=True, help='Leave the audio recordings out.')
+@click.option('--app-version', default='')
+def backup_export(dest, no_recordings, app_version):
+    """Back up notes, transcripts, recordings, folders, chats, word list and
+    templates to one zip (src/backup.py)."""
+    from src.backup import export_backup
+
+    def progress(done, total):
+        if done == total or done % 25 == 0:
+            print(f"PROGRESS:{done}/{total}", flush=True)
+    try:
+        manifest = export_backup(Path(dest), include_recordings=not no_recordings,
+                                 app_version=app_version, progress=progress)
+        print(json.dumps({"success": True, "manifest": manifest}))
+    except Exception as e:
+        print(json.dumps({"success": False, "error": safe_error_text(e)}))
+
+
+@cli.command(name='backup-import')
+@click.argument('src')
+def backup_import(src):
+    """Restore from a backup zip: adds what is missing, never overwrites."""
+    from src.backup import BackupError, import_backup
+
+    def progress(done, total):
+        if done == total or done % 25 == 0:
+            print(f"PROGRESS:{done}/{total}", flush=True)
+    try:
+        print(json.dumps({"success": True, **import_backup(Path(src), progress=progress)}))
+    except BackupError as e:
+        print(json.dumps({"success": False, "error": str(e), "error_code": e.code}))
+    except Exception as e:
+        print(json.dumps({"success": False, "error": safe_error_text(e)}))
+
+
 @cli.command()
 def list_folders():
     """List all folders"""

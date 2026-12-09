@@ -68,6 +68,7 @@ const { registerOpenAiAsrIpc } = require('./openai-asr-ipc');
 const { createDebugLog } = require('./debug-log');
 const { createTeardownRegistry } = require('./teardown');
 const { registerFoldersIpc } = require('./folders-ipc');
+const { registerBackupIpc } = require('./backup-ipc');
 const { registerSettingsIpc } = require('./settings-ipc');
 const { registerMeetingTransferIpc, copyRegularFile } = require('./meeting-transfer-ipc');
 const { STORE_DOCUMENT_LIMIT } = require('./meeting-transfer-store');
@@ -8646,6 +8647,14 @@ ipcMain.handle('get-app-version', async () => {
 // stays a main.js `let`; the module updates it through the injected setter, and
 // the readers (getOutputDir / getAllowedBaseDirs / resolveRecordingsDir /
 // validateMeetingFilePath) keep reading the live binding.
+registerBackupIpc({
+  ipcMain,
+  runPythonScript,
+  dialog,
+  getMainWindow: () => mainWindow,
+  getAppVersion: () => app.getVersion(),
+  isE2E: IS_E2E,
+});
 registerFoldersIpc({
   ipcMain,
   runPythonScript,
