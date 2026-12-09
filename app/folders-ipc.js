@@ -202,7 +202,11 @@ function registerFoldersIpc({
  *  (written by the backend, src/folder_suggestions.py). */
 function folderSuggestionPath(summaryPath) {
   const dir = path.dirname(summaryPath);
-  const base = path.basename(summaryPath).replace(/_summary\.(md|json)$/, '').replace(/\.[^.]+$/, '');
+  // Same rule as src/folder_suggestions.py sidecar_path: drop `_summary.md`
+  // or `_summary.json`, else only the extension. A note name may hold dots.
+  const name = path.basename(summaryPath);
+  const m = /^(.*)_summary\.(md|json)$/.exec(name);
+  const base = m ? m[1] : name.replace(/\.[^.]+$/, '');
   return path.join(dir, `${base}_folder_suggestion.json`);
 }
 

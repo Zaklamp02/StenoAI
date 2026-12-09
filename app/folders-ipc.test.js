@@ -2,7 +2,8 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { registerFoldersIpc } = require('./folders-ipc');
+const { registerFoldersIpc, folderSuggestionPath } = require('./folders-ipc');
+const path = require('path');
 
 // Minimal fakes: capture handlers by channel, record backend calls, and let
 // each test drive one handler and assert its argv/seam usage. No electron.
@@ -165,4 +166,11 @@ test('backend failures surface as { success:false, error } (not a throw)', async
   const { handlers } = harness({ pyThrows: 'backend exploded' });
   const res = await handlers['list-folders']();
   assert.deepStrictEqual(res, { success: false, error: 'backend exploded' });
+});
+
+test('the folder suggestion sits beside the note, whatever dots its name holds', () => {
+  const dir = path.join('out');
+  assert.strictEqual(folderSuggestionPath(path.join(dir, 'Q3.5 review_summary.md')), path.join(dir, 'Q3.5 review_folder_suggestion.json'));
+  assert.strictEqual(folderSuggestionPath(path.join(dir, 'a.b_summary.json')), path.join(dir, 'a.b_folder_suggestion.json'));
+  assert.strictEqual(folderSuggestionPath(path.join(dir, 'plain.md')), path.join(dir, 'plain_folder_suggestion.json'));
 });
