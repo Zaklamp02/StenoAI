@@ -3,6 +3,22 @@ title: "Changelog"
 description: "What's new in Steno -- recent releases and notable changes."
 ---
 
+<Update label="v2026.12.3" description="December 9, 2026">
+**New**
+- **Names from the call app (macOS)**: turn on Settings > AI > Names from the call app, and Steno reads who Zoom, Teams, Google Meet or Webex shows talking. The other side's speakers then get their names in the transcript instead of `Others` or `Speaker 2`. It is read-only, needs Accessibility permission, and stays on your Mac.
+- **Backup and restore**: Settings > Advanced saves your notes, transcripts, folders, chats, word list and custom templates to one `.zip`, with recordings optional. Restoring adds what is missing and never overwrites a note you already have.
+- **Notes in your AI apps**: Settings > Integrations > AI apps lets Claude Desktop, Claude Code and other MCP apps list, search and read your notes on this computer. Renaming notes and moving them to folders stays off unless you allow it.
+- **Echo cancellation**: when you take a call on speakers, the other side's voice is removed from your microphone before transcription, so their words are no longer written as yours.
+- **Folder suggestions**: a new note can suggest a folder that fits it. Accept it with one click, or dismiss it; nothing is filed automatically.
+- **Wordlist is back in the sidebar**: add the names and terms speech recognition gets wrong. They guide transcription, and close misspellings in a new transcript are corrected to them.
+
+**Improved**
+- Calendar now sits second in the sidebar, right after Home.
+- Company names from your attendees' work email addresses help transcription and summaries spell them right.
+- Short lines with no sound under them, such as words invented over silence, are dropped from transcripts.
+- Your Mac stays awake while a meeting records, so a long call is not cut short by sleep.
+</Update>
+
 <Update label="v2026.12.2" description="December 3, 2026">
 **New**
 - **Windows and Linux alpha**: the release now includes a Windows installer and a Linux AppImage. They are unsigned, untested by hand and not optimized, so expect rough edges and large downloads (the AppImage is about 1.9 GB).

@@ -13,20 +13,28 @@ type ReleaseHighlight = {
 };
 export const RELEASE_HIGHLIGHTS: readonly ReleaseHighlight[] = [
   {
-    id: 'start-reminder',
-    title: 'Get a reminder when a meeting starts',
+    id: 'call-names',
+    title: 'Speakers named from your call app',
     description:
-      'Calendar meetings now show a second reminder at their start time. It stays on screen for a minute, so you can still join and start a note.',
-    action: 'Open Calendar',
-    route: '/calendar',
+      'On a Mac, Steno can read who Zoom, Teams, Meet or Webex shows talking, so the other side gets their names in the transcript. Read-only, and it stays on this Mac.',
+    action: 'Open AI settings',
+    route: '/settings?tab=ai',
   },
   {
-    id: 'update-badge',
-    title: 'See when an update is available',
+    id: 'backup',
+    title: 'Back up and restore your notes',
     description:
-      'Settings flags a newer release next to the version number and links to About, where you can install it.',
-    action: 'Open About',
-    route: '/settings?tab=about',
+      'Save notes, transcripts, folders, chats, your word list and templates to one file, and bring them back on any computer.',
+    action: 'Open Advanced',
+    route: '/settings?tab=advanced',
+  },
+  {
+    id: 'ai-apps',
+    title: 'Your notes in Claude and other AI apps',
+    description:
+      'Let Claude Desktop, Claude Code or another MCP app search and read your notes on this computer. Changes stay off unless you allow them.',
+    action: 'Open Integrations',
+    route: '/settings?tab=integrations',
   },
 ];
 
