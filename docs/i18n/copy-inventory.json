@@ -3269,7 +3269,7 @@
     },
     "renderer/src/routes/settings/BackupSettings.tsx": {
       "copy": [
-        "Adds what this computer does not have yet. Nothing here is changed or removed. Settings and API keys are not part of a backup.",
+        "Adds what this computer does not have yet. Nothing here is changed or removed. Settings, API keys and voice data are not part of a backup.",
         "Back up",
         "Back up…",
         "Backing up…",

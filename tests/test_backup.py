@@ -66,6 +66,7 @@ class BackupRoundTripTests(unittest.TestCase):
             self.assertIn("output/m_a_summary.md", names)
             self.assertIn("recordings/m_a.wav", names)
             self.assertNotIn("config.json", names)  # settings and keys stay on the computer
+            self.assertNotIn("output/m_a_speakers.json", names)  # voice embeddings too
             self.assertFalse(any(n.endswith(".lock") for n in names))
 
             with _Home() as fresh:
@@ -106,6 +107,27 @@ class BackupRoundTripTests(unittest.TestCase):
                                   again["chats_added"], again["words_added"], again["templates_added"]),
                                  (0, 0, 0, 0, 0, 0))
 
+    def test_an_ancient_file_date_does_not_fail_the_backup(self):
+        with tempfile.TemporaryDirectory() as out, _Home() as home:
+            _seed(home)
+            os.utime(home.root / "recordings/m_a.wav", (0, 0))
+            zip_path = Path(out) / "steno.zip"
+            self.assertEqual(backup.export_backup(zip_path)["notes"], 1)
+            with zipfile.ZipFile(zip_path) as z:
+                self.assertIn("recordings/m_a.wav", z.namelist())
+
+    def test_a_failing_merge_still_reports_the_restored_notes(self):
+        with tempfile.TemporaryDirectory() as out:
+            zip_path = Path(out) / "steno.zip"
+            with _Home() as home:
+                _seed(home)
+                backup.export_backup(zip_path)
+            with _Home() as fresh, mock.patch.object(backup, "_merge_wordlist", side_effect=OSError("boom")):
+                result = backup.import_backup(zip_path)
+                self.assertEqual(result["notes_added"], 1)
+                self.assertEqual(result["words_added"], 0)
+                self.assertTrue((fresh.root / "output/m_a_summary.md").exists())
+
     def test_without_recordings(self):
         with tempfile.TemporaryDirectory() as out, _Home() as home:
             _seed(home)
@@ -126,6 +148,15 @@ class BackupRejectionTests(unittest.TestCase):
             for name, data in members.items():
                 z.writestr(name, data)
         return p
+
+    def test_a_manifest_that_is_not_an_object_is_not_a_backup(self):
+        with tempfile.TemporaryDirectory() as out, _Home():
+            p = Path(out) / "list.zip"
+            with zipfile.ZipFile(p, "w") as z:
+                z.writestr("manifest.json", "[]")
+            with self.assertRaises(backup.BackupError) as ctx:
+                backup.import_backup(p)
+            self.assertEqual(ctx.exception.code, "invalid")
 
     def test_path_escapes_are_refused_before_anything_is_written(self):
         for evil in ("../escape.txt", "output/../../escape.txt", "/etc/x", "config.json", "models/x.bin"):

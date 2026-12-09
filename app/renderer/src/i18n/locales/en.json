@@ -308,7 +308,7 @@
   "backup.include_recordings": "Include recordings",
   "backup.include_recordings_description": "{{size}} of audio. Turn off for a smaller file.",
   "backup.restore_label": "Restore from a backup",
-  "backup.restore_description": "Adds what this computer does not have yet. Nothing here is changed or removed. Settings and API keys are not part of a backup.",
+  "backup.restore_description": "Adds what this computer does not have yet. Nothing here is changed or removed. Settings, API keys and voice data are not part of a backup.",
   "backup.restore": "Restore…",
   "backup.restoring": "Restoring…",
   "backup.restore_failed": "The backup could not be restored.",
