@@ -10,8 +10,9 @@ missing. So restoring the same backup twice, or a backup from another
 computer, never loses or overwrites anything.
 
 Deliberately left out: settings and API keys (``config.json`` and the
-encrypted key files are tied to this computer), voice profiles (biometric
-data the user enables per computer) and caches, logs and models.
+encrypted key files are tied to this computer), voice data (voice profiles
+and each meeting's ``_speakers.json`` voice embeddings: biometric data the
+user enables per computer) and caches, logs and models.
 
 Idea from Yogurt (FrigadeHQ/yogurt, app/src/main/backup.ts, MIT).
 """
@@ -19,6 +20,7 @@ Idea from Yogurt (FrigadeHQ/yogurt, app/src/main/backup.ts, MIT).
 from __future__ import annotations
 
 import json
+import logging
 import os
 import shutil
 import tempfile
@@ -26,6 +28,8 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Callable, Dict, Optional
+
+logger = logging.getLogger(__name__)
 
 BACKUP_FORMAT = 1
 APP = "stenoai"
@@ -44,6 +48,9 @@ _STORED_SUFFIXES = {".m4a", ".mp3", ".ogg", ".opus", ".webm", ".caf", ".flac", "
 # Never pack these, wherever they turn up.
 _SKIP_NAMES = {".DS_Store", "Thumbs.db"}
 _SKIP_SUFFIXES = {".lock", ".tmp", ".partial"}
+# Each meeting's speaker clusters carry voice embeddings: voice data stays on
+# the computer it was made on, like voice profiles.
+_SKIP_NAME_ENDINGS = ("_speakers.json",)
 
 
 class BackupError(Exception):
@@ -69,7 +76,7 @@ def _note_count(output_dir: Path) -> int:
 
 def _packable(path: Path) -> bool:
     return (path.is_file() and not path.is_symlink() and path.name not in _SKIP_NAMES
-            and path.suffix not in _SKIP_SUFFIXES)
+            and path.suffix not in _SKIP_SUFFIXES and not path.name.endswith(_SKIP_NAME_ENDINGS))
 
 
 def _walk(root: Path):
@@ -121,7 +128,10 @@ def export_backup(dest: Path, include_recordings: bool = True, app_version: str 
     fd, tmp = tempfile.mkstemp(prefix=".stenoai-backup-", suffix=".zip", dir=str(dest.parent))
     os.close(fd)
     try:
-        with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED, allowZip64=True) as z:
+        # strict_timestamps=False: a file dated before 1980 (an mtime of 0
+        # from some tools) is stored as 1980 instead of failing the backup.
+        with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED, allowZip64=True,
+                             strict_timestamps=False) as z:
             z.writestr("manifest.json", json.dumps(manifest, indent=2))
             for name, src in ((FOLDERS_FILE, storage / FOLDERS_FILE), (CHATS_FILE, user / CHATS_FILE),
                               (WORDLIST_FILE, user / WORDLIST_FILE)):
@@ -161,7 +171,9 @@ def read_manifest(z: zipfile.ZipFile) -> Dict:
         manifest = json.loads(z.read("manifest.json"))
     except (KeyError, ValueError):
         raise BackupError("invalid", "This file is not a Steno backup.")
-    fmt = manifest.get("format") if isinstance(manifest, dict) else None
+    if not isinstance(manifest, dict):
+        raise BackupError("invalid", "This file is not a Steno backup.")
+    fmt = manifest.get("format")
     if manifest.get("app") != APP or not isinstance(fmt, int) or fmt < 1:
         raise BackupError("invalid", "This file is not a Steno backup.")
     if fmt > BACKUP_FORMAT:
@@ -174,6 +186,14 @@ def _json_member(z: zipfile.ZipFile, name: str):
         return json.loads(z.read(name))
     except (KeyError, ValueError):
         return None
+
+
+def _merge_safely(merge, *args) -> int:
+    try:
+        return merge(*args)
+    except Exception as e:
+        logger.warning(f"Backup restore: {getattr(merge, '__name__', 'merge')} skipped: {type(e).__name__}")
+        return 0
 
 
 def _merge_folders(z, storage: Path) -> int:
@@ -327,9 +347,11 @@ def import_backup(src: Path, progress: Optional[Callable[[int, int], None]] = No
             "notes_in_backup": manifest.get("notes"),
             "files_added": added,
             "files_skipped": skipped,
-            "folders_added": _merge_folders(z, storage),
-            "chats_added": _merge_chats(z, user, data["output"]),
-            "words_added": _merge_wordlist(z, user),
-            "templates_added": _merge_templates(z),
+            # The notes are in by now: a merge that fails adds nothing
+            # rather than reporting the whole restore as failed.
+            "folders_added": _merge_safely(_merge_folders, z, storage),
+            "chats_added": _merge_safely(_merge_chats, z, user, data["output"]),
+            "words_added": _merge_safely(_merge_wordlist, z, user),
+            "templates_added": _merge_safely(_merge_templates, z),
         }
     return result
