@@ -67,7 +67,7 @@ const OPENAI_ASR_CONFIG_SNAPSHOT_UNREADABLE = Symbol('openai-asr-config-snapshot
 const { registerOpenAiAsrIpc } = require('./openai-asr-ipc');
 const { createDebugLog } = require('./debug-log');
 const { createTeardownRegistry } = require('./teardown');
-const { registerFoldersIpc } = require('./folders-ipc');
+const { registerFoldersIpc, registerFolderSuggestionIpc } = require('./folders-ipc');
 const { registerSettingsIpc } = require('./settings-ipc');
 const { registerMeetingTransferIpc, copyRegularFile } = require('./meeting-transfer-ipc');
 const { STORE_DOCUMENT_LIMIT } = require('./meeting-transfer-store');
@@ -4798,6 +4798,7 @@ ipcMain.handle('delete-meeting', async (event, meetingData) => {
       ancillaryCandidates.push(path.join(dataRoot, 'transcripts', `${stem}_transcript.txt`));
       // The engine's own text, kept when the word-list spelling pass changed it.
       ancillaryCandidates.push(path.join(dataRoot, 'transcripts', `${stem}_transcript_raw.txt`));
+      ancillaryCandidates.push(path.join(outputDir, `${stem}_folder_suggestion.json`));
       const recordingsDir = path.join(dataRoot, 'recordings');
       try {
         for (const name of fs.readdirSync(recordingsDir)) {
@@ -8655,6 +8656,7 @@ ipcMain.handle('get-app-version', async () => {
 // stays a main.js `let`; the module updates it through the injected setter, and
 // the readers (getOutputDir / getAllowedBaseDirs / resolveRecordingsDir /
 // validateMeetingFilePath) keep reading the live binding.
+registerFolderSuggestionIpc({ ipcMain, validateMeetingFilePath });
 registerFoldersIpc({
   ipcMain,
   runPythonScript,

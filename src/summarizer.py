@@ -1839,6 +1839,25 @@ TRANSCRIPT:
         """Cleanup when object is destroyed."""
         self.cleanup()
 
+    def short_completion(self, prompt: str, timeout_seconds: int = 30) -> str:
+        """One short, non-streamed answer from the configured provider, with
+        any reasoning block left in (callers parse the last line)."""
+        if self.ai_provider == "adapter":
+            return self._adapter_chat(prompt, timeout_seconds)
+        if self.ai_provider == "cloud":
+            return self._cloud_chat(prompt, timeout_seconds)
+        client = ollama_client(
+            host=self.remote_url if self.ai_provider == "remote" else None,
+            timeout=max(timeout_seconds, 60),
+        )
+        response = self._chat_no_think(
+            client,
+            model=self.model_name,
+            messages=[{'role': 'user', 'content': prompt}],
+            options=self._ollama_options(),
+        )
+        return (response['message']['content'] or '').strip()
+
     def generate_title(self, summary: str, transcript: str, language: str = "en") -> Optional[str]:
         """
         Generate a short, descriptive meeting title from the summary and transcript.

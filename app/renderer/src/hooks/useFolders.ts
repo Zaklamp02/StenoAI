@@ -140,3 +140,29 @@ export function useRemoveMeetingFromFolder() {
     },
   });
 }
+
+export const folderSuggestionKeys = {
+  note: (summaryFile: string) => ['folder-suggestion', summaryFile] as const,
+};
+
+/** The folder the summary model suggested for a note, or null. */
+export function useFolderSuggestion(summaryFile: string, enabled: boolean) {
+  return useQuery({
+    queryKey: folderSuggestionKeys.note(summaryFile),
+    enabled,
+    queryFn: async () => {
+      const res = await ipc().folders.suggestion(summaryFile);
+      return res.success ? (res.suggestion ?? null) : null;
+    },
+  });
+}
+
+/** Filed or dismissed: the suggestion is deleted for good. */
+export function useDismissFolderSuggestion() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (summaryFile: string) => unwrap(await ipc().folders.dismissSuggestion(summaryFile)),
+    onSettled: (_data, _error, summaryFile) =>
+      qc.invalidateQueries({ queryKey: folderSuggestionKeys.note(summaryFile) }),
+  });
+}

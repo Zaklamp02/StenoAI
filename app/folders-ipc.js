@@ -1,5 +1,8 @@
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
+
 /**
  * Folders + storage-layout IPC handlers — the folder CRUD/ordering surface plus
  * the three storage-path handlers that own where user data lives (RFC #327
@@ -195,4 +198,41 @@ function registerFoldersIpc({
   });
 }
 
-module.exports = { registerFoldersIpc };
+/** `<stem>_folder_suggestion.json` next to a `<stem>_summary.md|json` note
+ *  (written by the backend, src/folder_suggestions.py). */
+function folderSuggestionPath(summaryPath) {
+  const dir = path.dirname(summaryPath);
+  const base = path.basename(summaryPath).replace(/_summary\.(md|json)$/, '').replace(/\.[^.]+$/, '');
+  return path.join(dir, `${base}_folder_suggestion.json`);
+}
+
+function registerFolderSuggestionIpc({ ipcMain, validateMeetingFilePath }) {
+  // The folder the summary model suggested for a note, or null. The renderer
+  // shows it only while the note is in no folder and the folder still exists.
+  ipcMain.handle('folder-suggestion-get', async (_event, summaryFile) => {
+    const validated = await validateMeetingFilePath(summaryFile);
+    if (validated.error) return { success: false, error: validated.error };
+    try {
+      const data = JSON.parse(await fs.promises.readFile(folderSuggestionPath(validated.realPath), 'utf8'));
+      const ok = data && typeof data.folder_id === 'string' && data.folder_id;
+      return { success: true, suggestion: ok ? { folderId: data.folder_id, folderName: String(data.folder_name || '') } : null };
+    } catch (error) {
+      if (error && (error.code === 'ENOENT' || error instanceof SyntaxError)) return { success: true, suggestion: null };
+      return { success: false, error: error.message };
+    }
+  });
+
+  // Filed or dismissed: the suggestion goes for good.
+  ipcMain.handle('folder-suggestion-dismiss', async (_event, summaryFile) => {
+    const validated = await validateMeetingFilePath(summaryFile);
+    if (validated.error) return { success: false, error: validated.error };
+    try {
+      await fs.promises.unlink(folderSuggestionPath(validated.realPath));
+    } catch (error) {
+      if (!error || error.code !== 'ENOENT') return { success: false, error: error.message };
+    }
+    return { success: true };
+  });
+}
+
+module.exports = { registerFoldersIpc, registerFolderSuggestionIpc, folderSuggestionPath };

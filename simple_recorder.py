@@ -1203,6 +1203,8 @@ Summary output language: {config.get_language_name(output_language)}
             except OSError:
                 pass
 
+        _suggest_folder_for_note(self.summarizer, summary_path, session_name, streamed_md)
+
         print(f"✅ Complete processing saved: {summary_path}")
         print(f"SAVED:{summary_path}", flush=True)
         return {
@@ -1212,6 +1214,22 @@ Summary output language: {config.get_language_name(output_language)}
                 "summary_file": str(summary_path),
             }
         }
+
+
+def _suggest_folder_for_note(summarizer, summary_path, title, summary_md):
+    """Keep a folder suggestion next to a new note when the user has folders
+    (src.folder_suggestions). Best-effort: never fails the note."""
+    try:
+        from src.folders import get_folders_manager
+        folders = get_folders_manager().list_folders()
+        if not folders or summarizer is None:
+            return
+        from src.folder_suggestions import suggest_and_store
+        suggestion = suggest_and_store(summarizer, summary_path, title, summary_md, folders)
+        # The folder's id only: names stay out of the logs.
+        logger.info(f"Folder suggestion: {'yes' if suggestion else 'none'} ({len(folders)} folders)")
+    except Exception as e:
+        logger.warning(f"Folder suggestion skipped: {type(e).__name__}")
 
 
 def generate_default_template_report(summary_path, transcript, notes, language,

@@ -293,5 +293,8 @@
   "recordingStorage.summary_other": "{{count}} recordings, {{size}}, oldest from {{date}}.",
   "recordingStorage.show_in_finder": "Show in Finder",
   "recordingStorage.open_folder": "Open folder",
-  "recordingStorage.open_failed": "Could not open the recordings folder."
+  "recordingStorage.open_failed": "Could not open the recordings folder.",
+  "folderSuggestion.move": "Move to {{folder}}?",
+  "folderSuggestion.title": "Suggested from the summary. Nothing is filed until you click.",
+  "folderSuggestion.dismiss": "Dismiss folder suggestion"
 }

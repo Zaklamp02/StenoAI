@@ -239,6 +239,9 @@ const stenoai = {
     reorder: (ids) => invoke('reorder-folders', ids),
     addMeeting: (summaryFile, folderId) => invoke('add-meeting-to-folder', summaryFile, folderId),
     removeMeeting: (summaryFile, folderId) => invoke('remove-meeting-from-folder', summaryFile, folderId),
+    // The folder the summary model suggested for a new note (folders-ipc.js).
+    suggestion: (summaryFile) => invoke('folder-suggestion-get', summaryFile),
+    dismissSuggestion: (summaryFile) => invoke('folder-suggestion-dismiss', summaryFile),
   },
 
   templates: {

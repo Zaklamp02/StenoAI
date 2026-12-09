@@ -1166,6 +1166,12 @@ export interface WatchedFile {
 export type WatchedFoldersListing = { folders: WatchedFolder[]; files: WatchedFile[] };
 
 // ---------- bridge shape ----------
+/** The folder the summary model suggested for a new note (folders-ipc.js). */
+export interface FolderSuggestion {
+  folderId: string;
+  folderName: string;
+}
+
 type RequestFn<Args extends unknown[], Res> = (...args: Args) => Promise<Res>;
 type SendFn<Args extends unknown[]> = (...args: Args) => void;
 type Subscribe<P = void> = (cb: (payload: P) => void) => () => void;
@@ -1386,6 +1392,8 @@ export interface StenoaiBridge {
       [summaryFile: string, folderId: string],
       Result<Record<string, never>>
     >;
+    suggestion: RequestFn<[summaryFile: string], Result<{ suggestion: FolderSuggestion | null }>>;
+    dismissSuggestion: RequestFn<[summaryFile: string], Result<Record<string, never>>>;
   };
 
   templates: {
