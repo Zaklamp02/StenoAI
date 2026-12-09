@@ -68,6 +68,8 @@ const { registerOpenAiAsrIpc } = require('./openai-asr-ipc');
 const { createDebugLog } = require('./debug-log');
 const { createTeardownRegistry } = require('./teardown');
 const { registerFoldersIpc } = require('./folders-ipc');
+const { createCallNamesSession } = require('./call-names');
+const { registerCallNamesIpc } = require('./call-names-ipc');
 const { registerSettingsIpc } = require('./settings-ipc');
 const { registerMeetingTransferIpc, copyRegularFile } = require('./meeting-transfer-ipc');
 const { STORE_DOCUMENT_LIMIT } = require('./meeting-transfer-store');
@@ -664,6 +666,64 @@ function getMicMonitorPath() {
     return path.join(process.resourcesPath, binName);
   } else {
     return path.join(__dirname, '..', 'bin', binName);
+  }
+}
+
+// The call-watch helper behind speaker names from the call app (macOS only;
+// custom/callwatch-helper). STENOAI_CALLWATCH_PATH points e2e runs at a
+// fixture that prints fixed readings.
+function getCallWatchPath() {
+  if (IS_E2E && process.env.STENOAI_CALLWATCH_PATH) return process.env.STENOAI_CALLWATCH_PATH;
+  if (process.platform !== 'darwin') return null;
+  return app.isPackaged
+    ? path.join(process.resourcesPath, 'steno-callwatch')
+    : path.join(__dirname, '..', 'bin-custom', 'steno-callwatch');
+}
+
+// The user's own names, so the call app's tile for them never names the other
+// side: the Settings name and the Mac account's full name.
+let macFullName;
+function callNamesMyNames() {
+  const names = [];
+  try {
+    const cfg = JSON.parse(fs.readFileSync(path.join(getUserDataDir(), 'config.json'), 'utf-8'));
+    if (typeof cfg.user_name === 'string' && cfg.user_name.trim()) names.push(cfg.user_name.trim());
+  } catch (_) { /* no config yet */ }
+  if (process.platform === 'darwin' && macFullName === undefined) {
+    try {
+      macFullName = require('child_process').execFileSync('/usr/bin/id', ['-F'], { encoding: 'utf8', timeout: 2000 }).trim() || null;
+    } catch (_) { macFullName = null; }
+  }
+  if (macFullName) names.push(macFullName);
+  return names;
+}
+
+// The current recording's call watch, or null. Started with the recording when
+// the setting is on and Accessibility is allowed; written beside the note when
+// the audio file closes (see ./call-names.js).
+let callNamesSession = null;
+function startCallNamesSession() {
+  if (callNamesSession) { callNamesSession.stop(); callNamesSession = null; }
+  try {
+    const helperPath = getCallWatchPath();
+    if (!helperPath) return;
+    const cfg = JSON.parse(fs.readFileSync(path.join(getUserDataDir(), 'config.json'), 'utf-8'));
+    if (cfg.call_names_enabled !== true) return;
+    if (!IS_E2E && !systemPreferences.isTrustedAccessibilityClient(false)) {
+      sendDebugLog('[call-names] on, but Accessibility is not allowed; skipping');
+      return;
+    }
+    const { readCall } = require('./call-names-parse');
+    callNamesSession = createCallNamesSession({
+      spawn: require('child_process').spawn,
+      helperPath,
+      readCall,
+      myNames: callNamesMyNames(),
+      log: sendDebugLog,
+    });
+  } catch (e) {
+    sendDebugLog(`[call-names] not started: ${e.message}`);
+    callNamesSession = null;
   }
 }
 
@@ -4769,6 +4829,7 @@ ipcMain.handle('delete-meeting', async (event, meetingData) => {
       ancillaryCandidates.push(path.join(outputDir, `${stem}_speakers.json`));
       // Pipeline stats kept for the meeting's debug report (counts only).
       ancillaryCandidates.push(path.join(outputDir, `${stem}_pipeline.json`));
+      ancillaryCandidates.push(path.join(outputDir, `${stem}_call_names.json`));
     }
     // Imported transfer audio is bound to the same immutable summary stem.
     // Enumerate only canonical track files, never paths from meeting JSON.
@@ -5780,6 +5841,7 @@ function markRecordingPaused() {
   }
   recordingRuntimeState.isPaused = true;
   recordingRuntimeState.pausedAtMs = Date.now();
+  callNamesSession?.pause();
 }
 
 function markRecordingResumed() {
@@ -5791,6 +5853,7 @@ function markRecordingResumed() {
   }
   recordingRuntimeState.isPaused = false;
   recordingRuntimeState.pausedAtMs = null;
+  callNamesSession?.resume();
 }
 
 function getRecordingElapsedSeconds() {
@@ -6764,6 +6827,7 @@ ipcMain.handle('start-recording-ui', async (_, sessionName, trigger, appendTo) =
     currentRecordingSessionName = actualSessionName;
     activeSysAudioSummaryFile = null;
     startRecordingRuntimeState();
+    startCallNamesSession();
     // Flip the active flag immediately so the queue handler reports
     // hasRecording=true on the very next poll, which is what cues the renderer
     // hook to fire startCapture. reportSystemAudioState then re-affirms it on
@@ -7032,6 +7096,8 @@ ipcMain.handle('stop-recording-ui', async () => {
     systemAudioRecordingActive = false;
     applyRecordingBackgroundThrottling();
     stopLiveTranscribe();
+    // The readings stay in memory until the audio file closes.
+    callNamesSession?.stop();
     currentRecordingSessionName = null;
     // Captured before resetRecordingRuntimeState() clears startedAtMs.
     const recordingDurationBucket = durationBucket(getRecordingElapsedSeconds());
@@ -8646,6 +8712,18 @@ ipcMain.handle('get-app-version', async () => {
 // stays a main.js `let`; the module updates it through the injected setter, and
 // the readers (getOutputDir / getAllowedBaseDirs / resolveRecordingsDir /
 // validateMeetingFilePath) keep reading the live binding.
+registerCallNamesIpc({
+  ipcMain,
+  runPythonScript,
+  systemPreferences,
+  shell,
+  helperAvailable: () => {
+    const p = getCallWatchPath();
+    return Boolean(p && fs.existsSync(p));
+  },
+  isE2E: IS_E2E,
+});
+
 registerFoldersIpc({
   ipcMain,
   runPythonScript,
@@ -10722,6 +10800,7 @@ ipcMain.handle('open-system-audio-file', async (_event, sessionName) => {
     activeSysAudioFilePath = filePath;
     activeSysAudioSummaryFile = summaryFileForAudio(filePath);
     activeSysAudioBytesWritten = 0;
+    callNamesSession?.markAudioStart();
     sendDebugLog('[sysaudio] opened recording for incremental write');
     return { success: true, filePath };
   } catch (error) {
@@ -10786,6 +10865,12 @@ ipcMain.handle('close-system-audio-file', async () => {
       return { success: false, error: 'Empty recording (no audio captured)' };
     }
     sendDebugLog(`[sysaudio] closed recording (${bytesWritten} bytes)`);
+    // Before the file is queued, so processing finds the names beside it.
+    if (callNamesSession) {
+      const session = callNamesSession;
+      callNamesSession = null;
+      try { session.write(getOutputDir(), filePath); } catch (e) { sendDebugLog(`[call-names] not written: ${e.message}`); }
+    }
     return { success: true, filePath };
   } catch (error) {
     sendDebugLog(`Error closing system audio file: ${error.message}`);

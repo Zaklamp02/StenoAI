@@ -278,5 +278,11 @@
   "recordingStorage.summary_other": "{{count}} recordings, {{size}}, oldest from {{date}}.",
   "recordingStorage.show_in_finder": "Show in Finder",
   "recordingStorage.open_folder": "Open folder",
-  "recordingStorage.open_failed": "Could not open the recordings folder."
+  "recordingStorage.open_failed": "Could not open the recordings folder.",
+  "settings.ai.callNames.label": "Names from the call app",
+  "settings.ai.callNames.description": "While you record a Zoom, Teams, Meet or Webex call, StenoAI reads who the call shows talking, so the other side's speakers get their names. Read-only, and it stays on this Mac.",
+  "settings.ai.callNames.permission": "Allow StenoAI under Privacy & Security > Accessibility in System Settings.",
+  "settings.ai.callNames.openSettings": "Open System Settings",
+  "settings.ai.callNames.check": "Check again",
+  "settings.ai.callNames.saveError": "Couldn't save this setting. Try again."
 }

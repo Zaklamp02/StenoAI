@@ -789,7 +789,17 @@ Summary output language: {config.get_language_name(output_language)}
         self.transcriber.vocabulary_prompt = context.vocabulary_prompt() if context else None
 
         # Transcribe with diarisation support (stereo → [You]/[Others])
-        transcript_result = self.transcriber.transcribe_diarised(audio_path, language=asr_language)
+        # Who the call app showed talking, recorded beside the audio (macOS,
+        # when turned on): names the other side's speakers. See src/call_names.py.
+        from src.call_names import load_my_names, load_samples, sidecar_path as call_names_path
+        call_names_file = call_names_path(self.output_dir, audio_path.stem)
+        call_samples = load_samples(call_names_file)
+        if call_samples:
+            transcript_result = self.transcriber.transcribe_diarised(
+                audio_path, language=asr_language,
+                call_names={"samples": call_samples, "my_names": load_my_names(call_names_file)})
+        else:
+            transcript_result = self.transcriber.transcribe_diarised(audio_path, language=asr_language)
 
         # A transcription crash (e.g. an OOM on a long file) is not silence:
         # propagate the flag and skip writing a normal transcript file so the
@@ -9644,6 +9654,25 @@ def set_user_name_cmd(name):
         print(json.dumps({"success": True, "user_name": name.strip()}))
     else:
         print(json.dumps({"success": False, "error": "Failed to save user name"}))
+
+
+@cli.command(name='get-call-names')
+def get_call_names_cmd():
+    """Whether speakers are named from the call app (macOS)."""
+    from src.config import get_config
+    print(json.dumps({"success": True, "enabled": get_config().get_call_names_enabled()}))
+
+
+@cli.command(name='set-call-names')
+@click.argument('enabled', type=click.Choice(['true', 'false']))
+def set_call_names_cmd(enabled):
+    """Turn naming speakers from the call app on or off."""
+    from src.config import get_config
+    config = get_config()
+    if config.set_call_names_enabled(enabled == 'true'):
+        print(json.dumps({"success": True, "enabled": config.get_call_names_enabled()}))
+    else:
+        print(json.dumps({"success": False, "error": "Failed to save setting"}))
 
 
 @cli.command()

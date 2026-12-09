@@ -2886,6 +2886,16 @@ class Config:
         self._config["user_name"] = cleaned
         return self._save()
 
+    def get_call_names_enabled(self) -> bool:
+        """Whether recordings on macOS read who is talking from the call app
+        (Zoom, Teams, Meet, Webex) to name the other side's speakers. Off
+        until turned on: it needs Accessibility permission."""
+        return self._config.get("call_names_enabled") is True
+
+    def set_call_names_enabled(self, enabled: bool) -> bool:
+        self._config["call_names_enabled"] = bool(enabled)
+        return self._save()
+
     def get_anonymous_id(self) -> str:
         """Get the anonymous telemetry ID, generating one if missing."""
         anon_id = self._config.get("anonymous_id")

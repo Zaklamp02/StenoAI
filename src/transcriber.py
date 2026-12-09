@@ -2078,6 +2078,37 @@ def _tag_channel_segments(
     return legacy_tagged
 
 
+def _apply_call_names(label_turns, system_segments, call_samples, diarized, diagnostics, my_names=()):
+    """Name system-channel speakers after the people the call app showed
+    talking (src/call_names.py). Best-effort: any failure keeps the labels."""
+    try:
+        from src.call_names import name_system_turns
+        ends = {}
+        for seg in system_segments or []:
+            try:
+                ends[round(float(seg["start"]), 3)] = float(seg["end"])
+            except (KeyError, TypeError, ValueError):
+                continue
+        spans = {}
+        for i, turn in enumerate(label_turns):
+            if turn[3] == "system":
+                end = ends.get(round(float(turn[0]), 3))
+                if end is not None and end > turn[0]:
+                    spans[i] = (float(turn[0]), end)
+        my_names = list(my_names)
+        try:
+            from src.config import get_config
+            my_names.append(get_config().get_user_name())
+        except Exception:
+            pass
+        named, stats = name_system_turns(label_turns, spans, call_samples, diarized, my_names)
+        diagnostics.update(stats)
+        return named
+    except Exception as e:
+        logger.warning(f"Call names skipped: {type(e).__name__}")
+        return label_turns
+
+
 def _resolve_speaker_placeholders(
     tagged: list[tuple[float, str, str, str, Optional[str]]],
 ) -> list[tuple[float, str, str, str, Optional[str]]]:
@@ -4406,7 +4437,8 @@ class WhisperTranscriber:
             logger.warning(f"RMS check failed for {audio_path}: {e}")
             return True
 
-    def transcribe_diarised(self, audio_filepath: Path, language: str = "en") -> Optional[dict]:
+    def transcribe_diarised(self, audio_filepath: Path, language: str = "en",
+                            call_names: Optional[dict] = None) -> Optional[dict]:
         """Transcribe with stereo channel diarisation.
 
         If the audio is stereo (left=mic, right=system), each channel is
@@ -4653,6 +4685,11 @@ class WhisperTranscriber:
                 echo_duplicates_out=echo_duplicates,
                 stats_out=diagnostics,
             )
+            if call_names and call_names.get("samples"):
+                label_turns = _apply_call_names(
+                    label_turns, system_segments, call_names["samples"], bool(system_clusters), diagnostics,
+                    my_names=call_names.get("my_names") or [],
+                )
             resolved_labels = _resolve_speaker_placeholders(label_turns)
             tagged = [
                 (*resolved, original[5])

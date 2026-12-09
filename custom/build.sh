@@ -63,6 +63,10 @@ mkdir -p bin-custom
 swiftc -O -target arm64-apple-macos14.0 custom/calendar-helper/steno-calendar.swift \
   -o bin-custom/steno-calendar
 
+echo "==> Call-watch helper (Accessibility, speaker names from the call app)"
+swiftc -O -target arm64-apple-macos14.0 custom/callwatch-helper/steno-callwatch.swift \
+  -o bin-custom/steno-callwatch
+
 echo "==> Electron app"
 custom/package.sh
 
