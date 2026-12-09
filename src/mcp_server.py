@@ -273,7 +273,12 @@ def tool_rename_note(notes: Notes, args: Dict):
     title = args.get("title")
     if not isinstance(title, str) or not title.strip() or len(title) > 200:
         raise ToolError("title must be 1 to 200 characters.")
-    title = " ".join(title.split())
+    # One line, no control characters, and never the `---` that fences a
+    # note's frontmatter (a title holding it would split the frontmatter).
+    title = "".join(ch for ch in title if ch.isprintable() or ch.isspace())
+    title = re.sub(r"-{3,}", "\u2013", " ".join(title.split()))
+    if not title:
+        raise ToolError("title must be 1 to 200 characters.")
     path = notes.path_of(args.get("id"))
     if path.suffix == ".md":
         _rename_markdown(path, title)
