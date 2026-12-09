@@ -19,8 +19,8 @@ test('kinds of call app', () => {
 });
 
 test('a helper line reads as who talks; errors and junk read as nothing', () => {
-  const r = readLine(zoomLine(5, ['Ana Ruiz', 'Ben Ode'], 'Ben Ode'), readCall, []);
-  assert.deepStrictEqual(r, { t: 5, ok: true, speaking: ['Ben Ode'], participants: ['Ana Ruiz', 'Ben Ode'], me: null });
+  const r = readLine(zoomLine(5, ['Ana Ruiz', 'Dana Smith'], 'Dana Smith'), readCall, []);
+  assert.deepStrictEqual(r, { t: 5, ok: true, speaking: ['Dana Smith'], participants: ['Ana Ruiz', 'Dana Smith'], me: null });
   assert.deepStrictEqual(readLine('{"t":6,"error":"not-trusted"}', readCall, []),
     { t: 6, ok: false, speaking: [], participants: [], me: null, error: 'not-trusted' });
   assert.strictEqual(readLine('not json', readCall, []), null);

@@ -15,18 +15,18 @@ def readings(start, end, every=400, **kw):
     return [S(ms, **kw) for ms in range(start, end, every)]
 
 
-GROUP = ["Ana Ruiz", "Ben Ode", "Cy Lam", "Me Myself"]
+GROUP = ["Ana Ruiz", "Dana Smith", "Cy Lam", "Me Myself"]
 
 
 class NameForTests(unittest.TestCase):
     def test_the_person_marked_for_most_of_the_line(self):
         samples = readings(0, 3000, speaking=["Ana Ruiz"], participants=GROUP, me="Me Myself")
-        samples += readings(3000, 4000, speaking=["Ben Ode"], participants=GROUP, me="Me Myself")
+        samples += readings(3000, 4000, speaking=["Dana Smith"], participants=GROUP, me="Me Myself")
         self.assertEqual(cn.name_for(0, 4000, samples), "Ana Ruiz")
         self.assertIsNone(cn.name_for(2000, 4000, samples))  # half and half: nobody
 
     def test_two_marked_at_once_names_nobody(self):
-        samples = readings(0, 4000, speaking=["Ana Ruiz", "Ben Ode"], participants=GROUP, me="Me Myself")
+        samples = readings(0, 4000, speaking=["Ana Ruiz", "Dana Smith"], participants=GROUP, me="Me Myself")
         self.assertIsNone(cn.name_for(0, 4000, samples))
 
     def test_never_my_own_name(self):
@@ -54,7 +54,7 @@ class NameForTests(unittest.TestCase):
     def test_a_steady_mark_on_a_crowded_stage_is_not_talking(self):
         samples = []
         for i, ms in enumerate(range(0, 60000, 400)):
-            third = "Cy Lam" if i % 20 < 10 else "Ben Ode"
+            third = "Cy Lam" if i % 20 < 10 else "Dana Smith"
             samples.append(S(ms, speaking=["Ana Ruiz", third], participants=GROUP, me="Me Myself"))
         # Ana is marked all along beside whoever talks: she is not the speaker
         self.assertEqual(cn.name_for(0, 3900, samples), "Cy Lam")
@@ -67,7 +67,7 @@ class NameForTests(unittest.TestCase):
 class NameSystemTurnsTests(unittest.TestCase):
     def setUp(self):
         self.samples = readings(0, 10000, speaking=["Ana Ruiz"], participants=GROUP, me="Me Myself")
-        self.samples += readings(10000, 20000, speaking=["Ben Ode"], participants=GROUP, me="Me Myself")
+        self.samples += readings(10000, 20000, speaking=["Dana Smith"], participants=GROUP, me="Me Myself")
 
     def test_diarized_clusters_are_renamed_whole(self):
         turns = [
@@ -79,7 +79,7 @@ class NameSystemTurnsTests(unittest.TestCase):
         ]
         spans = {1: (1.0, 4.0), 2: (5.0, 9.0), 3: (11.0, 14.0), 4: (15.0, 19.0)}
         out, stats = cn.name_system_turns(turns, spans, self.samples, diarized=True)
-        self.assertEqual([t[1] for t in out], ["You", "Ana Ruiz", "Ana Ruiz", "Ben Ode", "Ben Ode"])
+        self.assertEqual([t[1] for t in out], ["You", "Ana Ruiz", "Ana Ruiz", "Dana Smith", "Dana Smith"])
         self.assertEqual([t[4] for t in out], [t[4] for t in turns])  # provenance untouched
         self.assertEqual(stats["call_names_people"], 2)
 
@@ -94,7 +94,7 @@ class NameSystemTurnsTests(unittest.TestCase):
                  (30.0, "Others", "c", "system", None)]
         spans = {0: (1.0, 3.0), 1: (12.0, 14.0), 2: (30.0, 32.0)}
         out, _ = cn.name_system_turns(turns, spans, self.samples, diarized=False)
-        self.assertEqual([t[1] for t in out], ["Ana Ruiz", "Ben Ode", "Others"])
+        self.assertEqual([t[1] for t in out], ["Ana Ruiz", "Dana Smith", "Others"])
 
     def test_names_that_would_break_a_label_are_cleaned_or_refused(self):
         samples = readings(0, 4000, participants=["Ana [Host]", "Me"], me="Me")

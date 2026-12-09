@@ -792,7 +792,7 @@ Summary output language: {config.get_language_name(output_language)}
         # Who the call app showed talking, recorded beside the audio (macOS,
         # when turned on): names the other side's speakers. See src/call_names.py.
         from src.call_names import load_my_names, load_samples, sidecar_path as call_names_path
-        call_names_file = call_names_path(self.output_dir, audio_path.stem)
+        call_names_file = call_names_path(get_data_dirs()["output"], audio_path.stem)
         call_samples = load_samples(call_names_file)
         if call_samples:
             transcript_result = self.transcriber.transcribe_diarised(
