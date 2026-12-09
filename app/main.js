@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, systemPreferences, globalShortcut, Tray, Menu, nativeImage, powerMonitor, net, session } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, systemPreferences, globalShortcut, Tray, Menu, nativeImage, powerMonitor, powerSaveBlocker, net, session } = require('electron');
 
 // safeStorage is accessed lazily via getSafeStorage(), NOT destructured from the
 // require above. On macOS, merely retrieving the safeStorage binding at load
@@ -1887,7 +1887,13 @@ function createTray() {
   updateTrayMenu();
 }
 
+// Holds off idle sleep while a meeting records (keep-awake.js). Every recording
+// state change passes through updateTrayIcon, tray or not, so it is set there.
+const keepAwake = require('./keep-awake').createKeepAwake(powerSaveBlocker);
+if (IS_E2E) global.__stenoaiKeepAwake = keepAwake;
+
 function updateTrayIcon(recording) {
+  keepAwake.set(!!recording);
   if (!tray) return;
   const icon = nativeImage.createFromPath(getTrayIconPath(recording));
   icon.setTemplateImage(true);
@@ -2530,6 +2536,7 @@ if (!gotSingleInstanceLock) {
 
   app.on('will-quit', async () => {
     globalShortcut.unregisterAll();
+    keepAwake.set(false);
     watchedFolders.stop();
     if (tray) {
       tray.destroy();
