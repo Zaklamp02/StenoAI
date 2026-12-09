@@ -1178,6 +1178,8 @@ export type WatchedFoldersListing = { folders: WatchedFolder[]; files: WatchedFi
 export interface FolderSuggestion {
   folderId: string;
   folderName: string;
+}
+
 /** What a backup would hold (src/backup.py estimate). */
 export interface BackupEstimate {
   notes: number;
@@ -1196,6 +1198,8 @@ export interface BackupRestoreResult {
   chats_added: number;
   words_added: number;
   templates_added: number;
+}
+
 /** AI app access over MCP (src/mcp_server.py). */
 export interface McpSettings {
   enabled: boolean;

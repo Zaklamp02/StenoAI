@@ -68,7 +68,6 @@ const { registerOpenAiAsrIpc } = require('./openai-asr-ipc');
 const { createDebugLog } = require('./debug-log');
 const { createTeardownRegistry } = require('./teardown');
 const { registerFoldersIpc, registerFolderSuggestionIpc } = require('./folders-ipc');
-const { registerFoldersIpc } = require('./folders-ipc');
 const { registerBackupIpc } = require('./backup-ipc');
 const { registerMcpIpc } = require('./mcp-ipc');
 const { createCallNamesSession } = require('./call-names');
@@ -8736,12 +8735,16 @@ registerBackupIpc({
 });
 registerMcpIpc({ ipcMain, runPythonScript, getBackendPath });
 registerCallNamesIpc({
+  ipcMain,
+  runPythonScript,
   systemPreferences,
   shell,
   helperAvailable: () => {
     const p = getCallWatchPath();
     return Boolean(p && fs.existsSync(p));
   },
+  isE2E: IS_E2E,
+});
 
 registerFoldersIpc({
   ipcMain,

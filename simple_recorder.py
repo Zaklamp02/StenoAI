@@ -9803,6 +9803,8 @@ def backup_import(src):
         print(json.dumps({"success": False, "error": str(e), "error_code": e.code}))
     except Exception as e:
         print(json.dumps({"success": False, "error": safe_error_text(e)}))
+
+
 @cli.command(name='get-mcp-settings')
 def get_mcp_settings():
     """AI app access settings (JSON)."""
