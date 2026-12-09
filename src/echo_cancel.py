@@ -258,7 +258,9 @@ def cancel_echo_file(mic_path, system_path) -> Optional[Path]:
         out_path = Path(name)
         chunk = BLOCK * 64
         canceller = EchoCanceller()
-        to_pcm = lambda a: (np.clip(a, -1.0, 1.0) * 32767).astype("<i2").tobytes()
+
+        def to_pcm(a):
+            return (np.clip(a, -1.0, 1.0) * 32767).astype("<i2").tobytes()
 
         def run(write):
             mic.rewind()
