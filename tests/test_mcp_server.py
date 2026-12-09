@@ -130,6 +130,16 @@ class McpServerTests(unittest.TestCase):
         res, _ = self.call("move_note_to_folder", {"id": "m1", "folder": "Nope"})
         self.assertTrue(res["isError"])
 
+    def test_a_title_can_never_break_the_frontmatter(self):
+        self.settings["allow_changes"] = True
+        _, out = self.call("rename_note", {"id": "m1", "title": "Plan --- status\x00\nnext"})
+        self.assertEqual(out["title"], "Plan \u2013 status next")
+        parsed = _parse(self.out / "m1_summary.md")
+        self.assertEqual(parsed["session_info"]["name"], "Plan \u2013 status next")
+        self.assertIn("Call Anna back.", (self.out / "m1_summary.md").read_text())
+        res, _ = self.call("rename_note", {"id": "m1", "title": "\x00\x01"})
+        self.assertTrue(res["isError"])
+
     def test_stdio_loop_writes_only_replies(self):
         lines = "\n".join([
             json.dumps({"jsonrpc": "2.0", "id": 1, "method": "ping"}),
