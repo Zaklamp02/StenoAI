@@ -33,10 +33,10 @@ StenographAI is an independent project maintained at [Zaklamp02/StenoAI](https:/
 
 Recent changes from this project and its StenoAI v0.8.0 starting point. See [custom/README.md](custom/README.md) for a fuller list.
 
-- **2026-12-03** 🐧 Windows and Linux (alpha) — Windows and Linux installers return alongside the Mac app, now with speaker detection from sherpa-onnx and faster transcription. These builds are untested by this project.
-- **2026-12-03** ⏰ Reminder at the start — Calendar meetings get a second reminder when they begin, which stays visible for a minute.
-- **2026-12-03** 🔔 Update available badge — Settings flags a newer release next to the version number and links to About.
-- **2026-12-01** 🎙️ Offline transcription — Parakeet reuses a complete model download even when the cache is missing its branch reference.
+- **2026-12-09** 🗣️ Names from the call app — On a Mac, Steno can read who Zoom, Teams, Meet or Webex shows talking, so the other side's speakers get their names in the transcript.
+- **2026-12-09** 💾 Backup and restore — Save your notes, transcripts, folders, chats, word list and templates to one file, and bring them back on any computer.
+- **2026-12-09** 🤖 Notes in your AI apps — Claude Desktop, Claude Code and other MCP apps can search and read your notes locally, with changes off unless you allow them.
+- **2026-12-09** 🎧 Cleaner calls on speakers — Echo cancellation removes the other side's voice from your microphone before transcription, so it no longer shows up as your words.
 
 ## Features
 
