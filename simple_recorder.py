@@ -829,8 +829,12 @@ Summary output language: {config.get_language_name(output_language)}
         # Who the call app showed talking, recorded beside the audio (macOS,
         # when turned on): names the other side's speakers. See src/call_names.py.
         from src.call_names import load_my_names, load_samples, sidecar_path as call_names_path
-        call_names_file = call_names_path(get_data_dirs()["output"], audio_path.stem)
-        call_samples = load_samples(call_names_file)
+        try:
+            call_names_file = call_names_path(get_data_dirs()["output"], audio_path.stem)
+            call_samples = load_samples(call_names_file)
+        except Exception as e:  # names are a nicety: never a reason to fail a meeting
+            logger.warning(f"Call names unreadable: {type(e).__name__}")
+            call_samples = []
         if call_samples:
             transcript_result = self.transcriber.transcribe_diarised(
                 audio_path, language=asr_language,
