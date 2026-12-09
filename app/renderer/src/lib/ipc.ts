@@ -752,6 +752,14 @@ export type GetTranscriptionEngineResponse = Result<{
 /** macOS speaker-diarization engine (Config.VALID_DIARIZATION_ENGINES). */
 export type DiarizationEngine = 'sortformer' | 'nemotron3';
 
+/** Speaker names from the call app (macOS): the setting, whether this
+ * computer can do it, and whether Accessibility is allowed. */
+export interface CallNamesSettings {
+  enabled: boolean;
+  available: boolean;
+  trusted: boolean;
+}
+
 export type GetDiarizationEngineResponse = Result<{
   engine: DiarizationEngine;
   valid_engines: DiarizationEngine[];
@@ -1131,6 +1139,12 @@ export interface MeetingTransferImportedEvent {
   duplicate: boolean;
 }
 
+// ---------- word list ----------
+export interface WordlistEntry {
+  word: string;
+  note: string;
+}
+
 // ---------- watched recording folders ----------
 export interface WatchedFolder {
   id: string;
@@ -1160,6 +1174,38 @@ export interface WatchedFile {
 export type WatchedFoldersListing = { folders: WatchedFolder[]; files: WatchedFile[] };
 
 // ---------- bridge shape ----------
+/** The folder the summary model suggested for a new note (folders-ipc.js). */
+export interface FolderSuggestion {
+  folderId: string;
+  folderName: string;
+}
+
+/** What a backup would hold (src/backup.py estimate). */
+export interface BackupEstimate {
+  notes: number;
+  notes_bytes: number;
+  recordings_bytes: number;
+  total_bytes: number;
+}
+
+/** What a restore added (src/backup.py import_backup). */
+export interface BackupRestoreResult {
+  notes_added: number;
+  notes_in_backup: number | null;
+  files_added: number;
+  files_skipped: number;
+  folders_added: number;
+  chats_added: number;
+  words_added: number;
+  templates_added: number;
+}
+
+/** AI app access over MCP (src/mcp_server.py). */
+export interface McpSettings {
+  enabled: boolean;
+  allow_changes: boolean;
+}
+
 type RequestFn<Args extends unknown[], Res> = (...args: Args) => Promise<Res>;
 type SendFn<Args extends unknown[]> = (...args: Args) => void;
 type Subscribe<P = void> = (cb: (payload: P) => void) => () => void;
@@ -1328,6 +1374,11 @@ export interface StenoaiBridge {
     deleteReport: RequestFn<[summaryFile: string, reportId: string], Result<Record<string, never>>>;
   };
 
+  wordlist: {
+    get: RequestFn<[], Result<{ entries: WordlistEntry[] }>>;
+    set: RequestFn<[entries: WordlistEntry[]], Result<{ entries: WordlistEntry[] }>>;
+  };
+
   watchedFolders: {
     list: RequestFn<[], Result<WatchedFoldersListing>>;
     /** Opens the folder picker; `cancelled` when the user closed it. */
@@ -1375,6 +1426,20 @@ export interface StenoaiBridge {
       [summaryFile: string, folderId: string],
       Result<Record<string, never>>
     >;
+    suggestion: RequestFn<[summaryFile: string], Result<{ suggestion: FolderSuggestion | null }>>;
+    dismissSuggestion: RequestFn<[summaryFile: string], Result<Record<string, never>>>;
+  };
+
+  backup: {
+    estimate: RequestFn<[], Result<BackupEstimate>>;
+    exportTo: RequestFn<[includeRecordings: boolean], Result<{ path: string; manifest: { notes: number } }>>;
+    restore: RequestFn<[], Result<BackupRestoreResult>>;
+  };
+
+  mcp: {
+    getSettings: RequestFn<[], Result<McpSettings>>;
+    setSettings: RequestFn<[patch: { enabled?: boolean; allowChanges?: boolean }], Result<McpSettings>>;
+    clientConfig: RequestFn<[], Result<{ command: string; args: string[]; json: string }>>;
   };
 
   templates: {
@@ -1445,6 +1510,12 @@ export interface StenoaiBridge {
   diarizationEngine: {
     get: RequestFn<[], GetDiarizationEngineResponse>;
     set: RequestFn<[engine: DiarizationEngine], SetDiarizationEngineResponse>;
+  };
+
+  callNames: {
+    get: RequestFn<[], Result<CallNamesSettings>>;
+    set: RequestFn<[enabled: boolean], Result<CallNamesSettings>>;
+    openAccessibility: RequestFn<[], Result<object>>;
   };
 
   openaiAsr: {

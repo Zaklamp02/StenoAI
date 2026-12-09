@@ -193,6 +193,12 @@ const stenoai = {
       invoke('export-note-pdf', defaultFilename, html),
   },
 
+  // The user's word list (wordlist-ipc.js).
+  wordlist: {
+    get: () => invoke('wordlist-get'),
+    set: (entries) => invoke('wordlist-set', entries),
+  },
+
   // Watched recording folders and their audio in All notes (watched-folders.js).
   watchedFolders: {
     list: () => invoke('watched-folders-list'),
@@ -233,6 +239,23 @@ const stenoai = {
     reorder: (ids) => invoke('reorder-folders', ids),
     addMeeting: (summaryFile, folderId) => invoke('add-meeting-to-folder', summaryFile, folderId),
     removeMeeting: (summaryFile, folderId) => invoke('remove-meeting-from-folder', summaryFile, folderId),
+    // The folder the summary model suggested for a new note (folders-ipc.js).
+    suggestion: (summaryFile) => invoke('folder-suggestion-get', summaryFile),
+    dismissSuggestion: (summaryFile) => invoke('folder-suggestion-dismiss', summaryFile),
+  },
+
+  // One-zip backup and restore (backup-ipc.js, src/backup.py).
+  backup: {
+    estimate: () => invoke('backup-estimate'),
+    exportTo: (includeRecordings) => invoke('backup-export', includeRecordings),
+    restore: () => invoke('backup-import'),
+  },
+
+  // AI app access over MCP (mcp-ipc.js, src/mcp_server.py).
+  mcp: {
+    getSettings: () => invoke('mcp-get-settings'),
+    setSettings: (patch) => invoke('mcp-set-settings', patch),
+    clientConfig: () => invoke('mcp-client-config'),
   },
 
   templates: {
@@ -299,6 +322,13 @@ const stenoai = {
   diarizationEngine: {
     get: () => invoke('get-diarization-engine'),
     set: (engine) => invoke('set-diarization-engine', engine),
+  },
+
+  // Speaker names from the call app (macOS; app/call-names-ipc.js).
+  callNames: {
+    get: () => invoke('call-names-get'),
+    set: (enabled) => invoke('call-names-set', enabled),
+    openAccessibility: () => invoke('call-names-open-accessibility'),
   },
 
   openaiAsr: {

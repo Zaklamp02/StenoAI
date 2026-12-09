@@ -15,6 +15,7 @@ import {
   Search,
   Settings as SettingsIcon,
   Users,
+  BookA,
 } from 'lucide-react';
 import { navigate, rememberNonSettingsRoute, toggleSettings } from '@/lib/router';
 import { cn, shortcut } from '@/lib/utils';
@@ -435,6 +436,16 @@ export function Sidebar({
           >
             <Users className="size-[14px]" />
             <span className="flex-1 truncate">{t('sidebar.people')}</span>
+          </button>
+
+          <button
+            type="button"
+            className={cn('sb-row', currentRoute === '/wordlist' && 'active')}
+            aria-current={currentRoute === '/wordlist' ? 'page' : undefined}
+            onClick={() => navigate('/wordlist')}
+          >
+            <BookA className="size-[14px]" />
+            <span className="flex-1 truncate">{t('sidebar.wordlist')}</span>
           </button>
 
           {sharedNotes.enabled && (

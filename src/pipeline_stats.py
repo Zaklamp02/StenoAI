@@ -68,6 +68,7 @@ def _diagnostics(raw) -> dict:
         "mic_segments": _count(raw.get("mic_segments")),
         "mic_segments_dropped_as_echo": _count(raw.get("mic_segments_dropped_as_echo")),
         "channel_bleed_collapsed": raw.get("channel_bleed_collapsed") is True,
+        "mic_echo_cancelled": raw.get("mic_echo_cancelled") is True,
         "clusters_raw": _per_channel("clusters_raw"),
         "clusters_after_fold": _per_channel("clusters_after_fold"),
         "cross_channel_pairs": _count(raw.get("cross_channel_pairs")),

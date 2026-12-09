@@ -24,6 +24,7 @@ import {
   RefreshCw,
   Trash2,
   Users,
+  X,
 } from 'lucide-react';
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useQueryClient } from '@tanstack/react-query';
@@ -81,6 +82,8 @@ import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip
 import {
   useFolders,
   useAddMeetingToFolder,
+  useDismissFolderSuggestion,
+  useFolderSuggestion,
   useRemoveMeetingFromFolder,
   useCreateFolder,
 } from '@/hooks/useFolders';
@@ -1150,6 +1153,10 @@ function DetailContent({
             summaryFile={summaryFile}
             assignedFolderIds={meeting.folders ?? meeting.session_info.folders ?? []}
           />
+          <FolderSuggestionChip
+            summaryFile={summaryFile}
+            assignedFolderIds={meeting.folders ?? meeting.session_info.folders ?? []}
+          />
           {participants.length > 0 && (
             <ChipV2 icon={<Users className="size-[11px]" />}>
               {participants.length} {participants.length === 1 ? 'person' : 'people'}
@@ -2067,6 +2074,55 @@ function StreamingView({
 
 const FOLDER_NONE = '__none__';
 const FOLDER_NEW = '__new__';
+
+/** "Move to <folder>?" while a note sits in no folder and the summary model
+ *  suggested one of the user's folders. Filing waits for the click; the ×
+ *  dismisses it for good. */
+function FolderSuggestionChip({
+  summaryFile,
+  assignedFolderIds,
+}: {
+  summaryFile: string;
+  assignedFolderIds: string[];
+}) {
+  const unfiled = assignedFolderIds.length === 0;
+  const folders = useFolders();
+  const suggestion = useFolderSuggestion(summaryFile, unfiled);
+  const addMeeting = useAddMeetingToFolder();
+  const dismiss = useDismissFolderSuggestion();
+  const folder = (folders.data ?? []).find((f) => f.id === suggestion.data?.folderId);
+  if (!unfiled || !folder) return null;
+  const busy = addMeeting.isPending || dismiss.isPending;
+  return (
+    <span className="inline-flex items-center gap-0.5" data-testid="folder-suggestion">
+      <button
+        type="button"
+        className="mv-chip mv-chip-dashed"
+        disabled={busy}
+        title={t('folderSuggestion.title')}
+        onClick={() => {
+          void addMeeting
+            .mutateAsync({ summaryFile, folderId: folder.id })
+            .then(() => dismiss.mutate(summaryFile));
+        }}
+      >
+        <FolderIcon className="size-[11px]" />
+        <span>{t('folderSuggestion.move', { folder: folder.name })}</span>
+      </button>
+      <button
+        type="button"
+        className="inline-flex size-6 items-center justify-center rounded-full transition-colors hover:bg-[color:var(--surface-hover)] hover:text-[color:var(--fg-1)]"
+        style={{ color: 'var(--fg-muted)' }}
+        disabled={busy}
+        aria-label={t('folderSuggestion.dismiss')}
+        title={t('folderSuggestion.dismiss')}
+        onClick={() => dismiss.mutate(summaryFile)}
+      >
+        <X className="size-3" />
+      </button>
+    </span>
+  );
+}
 
 function FolderPicker({
   summaryFile,

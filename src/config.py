@@ -2016,6 +2016,21 @@ class Config:
         self._config["notifications_enabled"] = enabled
         return self._save()
 
+    def get_mcp_settings(self) -> dict:
+        """AI app access (src/mcp_server.py): off unless the user turned it on;
+        changes need their own switch on top."""
+        enabled = self._config.get("mcp_enabled") is True
+        return {"enabled": enabled, "allow_changes": enabled and self._config.get("mcp_allow_changes") is True}
+
+    def set_mcp_settings(self, enabled: Optional[bool] = None, allow_changes: Optional[bool] = None) -> bool:
+        if enabled is not None:
+            self._config["mcp_enabled"] = bool(enabled)
+            if not enabled:
+                self._config["mcp_allow_changes"] = False
+        if allow_changes is not None:
+            self._config["mcp_allow_changes"] = bool(allow_changes)
+        return self._save()
+
     def get_record_hotkey_enabled(self) -> bool:
         """Get whether the global record shortcut is registered at startup.
 
@@ -2884,6 +2899,16 @@ class Config:
         if len(cleaned) > 60:
             cleaned = cleaned[:60]
         self._config["user_name"] = cleaned
+        return self._save()
+
+    def get_call_names_enabled(self) -> bool:
+        """Whether recordings on macOS read who is talking from the call app
+        (Zoom, Teams, Meet, Webex) to name the other side's speakers. Off
+        until turned on: it needs Accessibility permission."""
+        return self._config.get("call_names_enabled") is True
+
+    def set_call_names_enabled(self, enabled: bool) -> bool:
+        self._config["call_names_enabled"] = bool(enabled)
         return self._save()
 
     def get_anonymous_id(self) -> str:

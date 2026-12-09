@@ -50,6 +50,9 @@ class NoteContextTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.summary = Path(self.tmp.name) / f"{STEM}_summary.md"
+        # Keep the developer's own wordlist.txt out of these prompts.
+        self.env = mock.patch.dict("os.environ", {"STENOAI_USER_DATA_DIR": self.tmp.name})
+        self.env.start()
         self.profiles = mock.patch("src.config.get_config")
         get_config = self.profiles.start()
         get_config.return_value.get_person_profiles.return_value = [
@@ -59,6 +62,7 @@ class NoteContextTests(unittest.TestCase):
 
     def tearDown(self):
         self.profiles.stop()
+        self.env.stop()
         self.tmp.cleanup()
 
     def _write_calendar(self, event):
@@ -73,7 +77,9 @@ class NoteContextTests(unittest.TestCase):
                          "piet.jansen", "Recorded by: Sam Recorder", "Bram Spreker",
                          "Joke Notitie", "USER NOTES", NOTES, "2026-10-15"):
             self.assertIn(expected, prompt)
-        self.assertNotIn("Other Meeting", prompt)
+        # Everyone the user has named is a keyword, whichever meeting they were in.
+        self.assertIn("People the user knows", prompt)
+        self.assertIn("Other Meeting", prompt)
         # Context comes before the transcript, which is unchanged.
         self.assertLess(prompt.index("MEETING CONTEXT"), prompt.index("TRANSCRIPT:"))
         self.assertIn(TRANSCRIPT, prompt)

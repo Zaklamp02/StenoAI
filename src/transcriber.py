@@ -968,6 +968,90 @@ def _echo_coverage(mic_text: str, system_text: str) -> float:
     return matched / len(mic_tokens)
 
 
+# Phantom lines: a short line with no sound under it. Speech models can write
+# words where nobody spoke (a cough, a click, dead air); such a line puts words
+# in someone's mouth. Judged on audio evidence only, never on the words, so a
+# real "Yes." or "Thanks." always stays. Idea from Yogurt
+# (FrigadeHQ/yogurt, app/src/main/asr/phantom.ts, MIT).
+PHANTOM_MAX_WORDS = 4          # longer lines are someone talking
+PHANTOM_FRAME_S = 0.1          # level frames
+PHANTOM_AROUND_S = 0.3         # margin either side: short-word timings are rough
+PHANTOM_FLOOR_PERCENTILE = 20  # the channel's noise floor
+PHANTOM_SILENT_X_FLOOR = 1.8   # loudest frame under this many times the floor: nobody spoke
+# Only a channel with real quiet in it (a floor under about -40 dBFS) can say
+# a line had no sound under it. Where sound never stops (continuous speech,
+# music, a steady tone) the 20th percentile is that sound itself, and every
+# short line would read as silent.
+PHANTOM_QUIET_FLOOR = 0.01
+
+
+def _channel_frame_levels(wav_path) -> Optional[list]:
+    """RMS per 100 ms frame of a PCM16 WAV (loudest channel), or None when the
+    file can't be read as such."""
+    try:
+        import wave
+        import numpy as np
+        with wave.open(str(wav_path), "rb") as wf:
+            if wf.getsampwidth() != 2 or wf.getcomptype() != "NONE":
+                return None
+            channels = wf.getnchannels()
+            frame = max(1, int(wf.getframerate() * PHANTOM_FRAME_S))
+            levels = []
+            while True:
+                raw = wf.readframes(frame)
+                if not raw:
+                    break
+                samples = np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768.0
+                if channels > 1:
+                    samples = samples[: len(samples) - len(samples) % channels].reshape(-1, channels)
+                    rms = float(np.sqrt(np.mean(samples ** 2, axis=0)).max()) if len(samples) else 0.0
+                else:
+                    rms = float(np.sqrt(np.mean(samples ** 2))) if len(samples) else 0.0
+                levels.append(rms)
+            return levels
+    except Exception as e:
+        logger.debug(f"Phantom check skipped, unreadable channel: {type(e).__name__}")
+        return None
+
+
+def _drop_phantom_segments(segments: list, wav_path) -> tuple:
+    """``segments`` without the short ones that have no sound under them, and
+    how many went. Never raises: on any doubt the segments stay."""
+    if not segments:
+        return segments, 0
+    short = [s for s in segments if 0 < len(re.findall(r"\w+", s.get("text") or "")) <= PHANTOM_MAX_WORDS]
+    if not short:
+        return segments, 0
+    levels = _channel_frame_levels(wav_path)
+    if not levels or len(levels) < 10:
+        return segments, 0
+    try:
+        import numpy as np
+        floor = float(np.percentile(levels, PHANTOM_FLOOR_PERCENTILE))
+    except Exception:
+        return segments, 0
+    if floor >= PHANTOM_QUIET_FLOOR:
+        return segments, 0
+    silent = max(floor * PHANTOM_SILENT_X_FLOOR, MIN_RMS_THRESHOLD)
+    kept, dropped = [], 0
+    for seg in segments:
+        words = len(re.findall(r"\w+", seg.get("text") or ""))
+        if 0 < words <= PHANTOM_MAX_WORDS:
+            try:
+                start = float(seg.get("start") or 0.0)
+                end = float(seg.get("end") or start)
+            except (TypeError, ValueError):
+                kept.append(seg)
+                continue
+            lo = max(0, int((start - PHANTOM_AROUND_S) / PHANTOM_FRAME_S))
+            hi = min(len(levels), int(math.ceil((end + PHANTOM_AROUND_S) / PHANTOM_FRAME_S)))
+            if hi > lo and max(levels[lo:hi]) < silent:
+                dropped += 1
+                continue
+        kept.append(seg)
+    return kept, dropped
+
+
 def _drop_per_segment_bleed(mic_segments: list, system_segments: list):
     """Drop mic segments that are an echo of the system channel.
 
@@ -2076,6 +2160,37 @@ def _tag_channel_segments(
                 raw_sid = diar_segments_for_provenance[idx]["speaker"]
         legacy_tagged.append((start, legacy_label, text, raw_sid))
     return legacy_tagged
+
+
+def _apply_call_names(label_turns, system_segments, call_samples, diarized, diagnostics, my_names=()):
+    """Name system-channel speakers after the people the call app showed
+    talking (src/call_names.py). Best-effort: any failure keeps the labels."""
+    try:
+        from src.call_names import name_system_turns
+        ends = {}
+        for seg in system_segments or []:
+            try:
+                ends[round(float(seg["start"]), 3)] = float(seg["end"])
+            except (KeyError, TypeError, ValueError):
+                continue
+        spans = {}
+        for i, turn in enumerate(label_turns):
+            if turn[3] == "system":
+                end = ends.get(round(float(turn[0]), 3))
+                if end is not None and end > turn[0]:
+                    spans[i] = (float(turn[0]), end)
+        my_names = list(my_names)
+        try:
+            from src.config import get_config
+            my_names.append(get_config().get_user_name())
+        except Exception:
+            pass
+        named, stats = name_system_turns(label_turns, spans, call_samples, diarized, my_names)
+        diagnostics.update(stats)
+        return named
+    except Exception as e:
+        logger.warning(f"Call names skipped: {type(e).__name__}")
+        return label_turns
 
 
 def _resolve_speaker_placeholders(
@@ -4406,7 +4521,8 @@ class WhisperTranscriber:
             logger.warning(f"RMS check failed for {audio_path}: {e}")
             return True
 
-    def transcribe_diarised(self, audio_filepath: Path, language: str = "en") -> Optional[dict]:
+    def transcribe_diarised(self, audio_filepath: Path, language: str = "en",
+                            call_names: Optional[dict] = None) -> Optional[dict]:
         """Transcribe with stereo channel diarisation.
 
         If the audio is stereo (left=mic, right=system), each channel is
@@ -4422,9 +4538,16 @@ class WhisperTranscriber:
         if mic_path is None:
             return self._transcribe_diarised_mono(audio_filepath, language)
 
+        # The mic copy speech recognition reads: with the other side's echo
+        # removed when the speakers leaked it into the mic (src.echo_cancel).
+        # Diarization and the recording keep the original mic track.
+        mic_asr_path = mic_path
         try:
             mic_has_audio = self._check_rms_energy(mic_path)
             system_has_audio = self._check_rms_energy(system_path)
+            if mic_has_audio and system_has_audio:
+                from src.echo_cancel import cancel_echo_file
+                mic_asr_path = cancel_echo_file(mic_path, system_path) or mic_path
 
             mic_segments: list[dict] = []
             system_segments: list[dict] = []
@@ -4478,14 +4601,14 @@ class WhisperTranscriber:
 
                 with ThreadPoolExecutor(max_workers=2) as channels:
                     tasks = {label: channels.submit(_channel, path, label)
-                             for label, path, active in [("mic", mic_path, mic_has_audio),
+                             for label, path, active in [("mic", mic_asr_path, mic_has_audio),
                                                        ("system", system_path, system_has_audio)] if active}
                     parallel_results = {label: task.result() for label, task in tasks.items()}
 
             if mic_has_audio:
                 logger.info("Transcribing mic channel (You)...")
                 mic_result = parallel_results.get("mic") if "mic" in parallel_results else self.transcribe_audio(
-                    mic_path, language, _preprocess_include_highpass=False,
+                    mic_asr_path, language, _preprocess_include_highpass=False,
                     _preprocess_timeout_s=preprocess_timeout, _speaker_label="You")
                 if mic_result and mic_result.get("transcription_failed"):
                     channel_failed = True
@@ -4591,8 +4714,26 @@ class WhisperTranscriber:
             diagnostics: dict = {
                 "mic_segments": len(mic_segments or []),
                 "mic_segments_dropped_as_echo": 0,
+                "segments_dropped_as_phantom": 0,
+                "mic_echo_cancelled": mic_asr_path != mic_path,
                 "channel_bleed_collapsed": False,
             }
+            # Short lines with no sound under them go first, so an invented
+            # word never counts as an echo of the other side either.
+            for label in ("mic", "system"):
+                segs = mic_segments if label == "mic" else system_segments
+                # the audio the speech model heard: the echo-cancelled mic when there is one
+                path = mic_asr_path if label == "mic" else system_path
+                if segs and path:
+                    segs, gone = _drop_phantom_segments(segs, path)
+                    diagnostics["segments_dropped_as_phantom"] += gone
+                    if label == "mic":
+                        mic_segments = segs
+                        diagnostics["mic_segments"] = len(mic_segments)
+                    else:
+                        system_segments = segs
+            if diagnostics["segments_dropped_as_phantom"]:
+                logger.info(f"Dropped {diagnostics['segments_dropped_as_phantom']} short line(s) with no sound under them")
             if mic_segments and system_segments:
                 mic_segments, system_segments = _drop_per_segment_bleed(
                     mic_segments, system_segments,
@@ -4653,6 +4794,11 @@ class WhisperTranscriber:
                 echo_duplicates_out=echo_duplicates,
                 stats_out=diagnostics,
             )
+            if call_names and call_names.get("samples"):
+                label_turns = _apply_call_names(
+                    label_turns, system_segments, call_names["samples"], bool(system_clusters), diagnostics,
+                    my_names=call_names.get("my_names") or [],
+                )
             resolved_labels = _resolve_speaker_placeholders(label_turns)
             tagged = [
                 (*resolved, original[5])
@@ -4730,6 +4876,8 @@ class WhisperTranscriber:
             for p in (mic_path, system_path):
                 if p:
                     _unlink_temporary_audio(p, "stereo channel")
+            if mic_asr_path and mic_asr_path != mic_path:
+                _unlink_temporary_audio(mic_asr_path, "echo-cancelled mic")
 
     def _transcribe_diarised_mono(self, audio_filepath: Path, language: str) -> Optional[dict]:
         """Diarise a mono recording (no channel split to lean on).

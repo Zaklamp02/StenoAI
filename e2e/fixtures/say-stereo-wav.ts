@@ -132,3 +132,37 @@ export function makeStereoSpeechWav(
     rmSync(dir, { recursive: true, force: true });
   }
 }
+
+/**
+ * A stereo WAV of a call heard without headphones: the system channel
+ * (right) carries the other side's sentences, the mic channel (left) hears
+ * them back from the speakers (delayed and quieter, as through a room), and
+ * then the user says their own sentence once the other side is done.
+ * Returns where the user's own sentence starts, in seconds.
+ */
+export function makeEchoStereoWav(
+  destPath: string,
+  opts: { systemSentences: string[]; micSentence: string; echoDelaySeconds?: number; echoGain?: number },
+): { micSentenceStartSeconds: number } {
+  const dir = mkdtempSync(path.join(tmpdir(), 'stenoai-e2e-say-echo-'));
+  try {
+    const parts: Buffer[] = [];
+    opts.systemSentences.forEach((s, i) => {
+      parts.push(synthesize(s, path.join(dir, `sys_${i}.wav`)), silencePcm(0.4));
+    });
+    const sysPcm = Buffer.concat(parts);
+    const delay = Math.round((opts.echoDelaySeconds ?? 0.12) * 16000);
+    const gain = opts.echoGain ?? 0.4;
+    const echo = Buffer.alloc(sysPcm.length + delay * 2);
+    for (let i = 0; i < sysPcm.length / 2; i++) {
+      echo.writeInt16LE(Math.round(sysPcm.readInt16LE(i * 2) * gain), (i + delay) * 2);
+    }
+    const own = synthesize(opts.micSentence, path.join(dir, 'mic.wav'));
+    const micPcm = Buffer.concat([echo, silencePcm(0.8), own]);
+    const sysPadded = Buffer.concat([sysPcm, silencePcm((micPcm.length - sysPcm.length) / 2 / 16000)]);
+    writeStereoWav(destPath, micPcm, sysPadded);
+    return { micSentenceStartSeconds: (echo.length / 2 + 0.8 * 16000) / 16000 };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}

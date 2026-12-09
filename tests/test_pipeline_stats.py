@@ -58,7 +58,7 @@ class PipelineStatsTests(unittest.TestCase):
             "source", "diarised", "dual_channel", "mic_speakers", "system_speakers",
             "window_coverage", "duration_seconds", "diarization_engine", "speaker_identification",
             "mic_segments", "mic_segments_dropped_as_echo", "channel_bleed_collapsed",
-            "clusters_raw", "clusters_after_fold", "cross_channel_pairs",
+            "mic_echo_cancelled", "clusters_raw", "clusters_after_fold", "cross_channel_pairs",
             "cross_channel_merges", "cross_channel_nearest_unmerged",
             "cross_channel_skipped_erase_split", "echo_turns_dropped",
         })

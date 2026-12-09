@@ -115,7 +115,7 @@ test('People settings sorts profiles and deletes one through the real backend', 
   expect(ada.success).toBe(true);
 
   await page.evaluate(() => {
-    window.location.hash = '#/settings?tab=people';
+    window.location.hash = '#/people';
   });
 
   const people = page.getByTestId('people-tab');

@@ -104,6 +104,22 @@ def resolve_output_language(
     return "en"
 
 
+
+def _apply_wordlist_spelling(transcript_text, diarised_text):
+    """Both transcript texts with the user's word-list spelling applied
+    (src.wordlist.spell_words). Returns them unchanged when there is no list
+    or the pass fails: spelling is never a reason to lose a transcript."""
+    try:
+        from src.wordlist import load_wordlist, spell_words, wordlist_words
+        words = wordlist_words(load_wordlist())
+        if not words:
+            return transcript_text, diarised_text
+        return (spell_words(transcript_text, words) if transcript_text else transcript_text,
+                spell_words(diarised_text, words) if diarised_text else diarised_text)
+    except Exception as e:
+        logger.warning(f"Word-list spelling skipped: {type(e).__name__}")
+        return transcript_text, diarised_text
+
 def _apply_chinese_variant(text: Optional[str]) -> Optional[str]:
     """Convert ``text`` to the user's selected Chinese script, if any.
 
@@ -389,19 +405,26 @@ def _meeting_context_for_note(summary_path, participants=None):
         name = summary_path.name
         stem = name[:-len('_summary.md')] if name.endswith('_summary.md') else summary_path.stem
         speakers = [p for p in (participants or []) if isinstance(p, str)]
+        people = []
         try:
             from src.config import get_config
             from src.speaker_suggestions import confirmed_participant_names
-            speakers += confirmed_participant_names(stem, get_config().get_person_profiles())
+            profiles = get_config().get_person_profiles()
+            speakers += confirmed_participant_names(stem, profiles)
+            people = [str(p["display_name"]).strip() for p in profiles
+                      if isinstance(p, dict) and str(p.get("display_name") or "").strip()]
         except Exception as e:
             logger.debug(f"No confirmed speakers for the summary prompt: {type(e).__name__}")
         event = load_calendar_event(summary_path)
-        context = build_meeting_context(event, speakers, meeting_date_from_stem(stem))
+        from src.wordlist import load_wordlist
+        context = build_meeting_context(event, speakers, meeting_date_from_stem(stem),
+                                        wordlist=load_wordlist(), people=people)
         if context is not None:
             # Counts only — names and invitation text stay out of the logs.
             logger.info(
                 f"Meeting context: calendar event={'yes' if event else 'no'}, "
-                f"{len(context.invitees)} invitees, {len(context.speakers)} speakers"
+                f"{len(context.invitees)} invitees, {len(context.speakers)} speakers, "
+                f"{len(context.wordlist)} word-list terms, {len(context.people)} known people"
             )
         return context
     except Exception as e:
@@ -690,6 +713,20 @@ Summary output language: {config.get_language_name(output_language)}
         return transcript_path
 
     @staticmethod
+    def _write_raw_transcript_if_changed(transcript_path: Path, raw: Optional[str], saved: Optional[str]) -> None:
+        """Keep the engine's own text as ``<stem>_transcript_raw.txt`` when the
+        word-list spelling pass changed it, and drop a stale one when it did not.
+        Never raises: the transcript itself is already saved."""
+        raw_path = transcript_path.with_name(transcript_path.stem + "_raw.txt")
+        try:
+            if raw and saved and raw != saved:
+                raw_path.write_text(raw, encoding="utf-8")
+            elif raw_path.exists():
+                raw_path.unlink()
+        except OSError as e:
+            logger.warning(f"Could not keep the raw transcript: {type(e).__name__}")
+
+    @staticmethod
     def _load_user_notes(session_name: str, output_dir) -> Optional[str]:
         """Load user notes file saved by Electron during recording."""
         safe_name = re.sub(r'[^a-zA-Z0-9_-]', '_', session_name)
@@ -789,7 +826,21 @@ Summary output language: {config.get_language_name(output_language)}
         self.transcriber.vocabulary_prompt = context.vocabulary_prompt() if context else None
 
         # Transcribe with diarisation support (stereo → [You]/[Others])
-        transcript_result = self.transcriber.transcribe_diarised(audio_path, language=asr_language)
+        # Who the call app showed talking, recorded beside the audio (macOS,
+        # when turned on): names the other side's speakers. See src/call_names.py.
+        from src.call_names import load_my_names, load_samples, sidecar_path as call_names_path
+        try:
+            call_names_file = call_names_path(get_data_dirs()["output"], audio_path.stem)
+            call_samples = load_samples(call_names_file)
+        except Exception as e:  # names are a nicety: never a reason to fail a meeting
+            logger.warning(f"Call names unreadable: {type(e).__name__}")
+            call_samples = []
+        if call_samples:
+            transcript_result = self.transcriber.transcribe_diarised(
+                audio_path, language=asr_language,
+                call_names={"samples": call_samples, "my_names": load_my_names(call_names_file)})
+        else:
+            transcript_result = self.transcriber.transcribe_diarised(audio_path, language=asr_language)
 
         # A transcription crash (e.g. an OOM on a long file) is not silence:
         # propagate the flag and skip writing a normal transcript file so the
@@ -834,6 +885,11 @@ Summary output language: {config.get_language_name(output_language)}
         transcript_text = _apply_chinese_variant(transcript_text)
         diarised_text = _apply_chinese_variant(diarised_text)
 
+        # Spell the user's word-list words their way (Parakeet takes no prompt).
+        # The text as the engine heard it is kept next to the transcript.
+        raw_transcript = diarised_text if diarised_text else transcript_text
+        transcript_text, diarised_text = _apply_wordlist_spelling(transcript_text, diarised_text)
+
         output_language = self._resolve_output_language(
             configured_language, detected_language, transcript_text=diarised_text or transcript_text
         )
@@ -849,6 +905,7 @@ Summary output language: {config.get_language_name(output_language)}
             output_language=output_language,
         )
 
+        self._write_raw_transcript_if_changed(transcript_path, raw_transcript, saved_transcript)
         print(f"📄 Transcript saved: {transcript_path}")
 
         return {
@@ -1160,6 +1217,8 @@ Summary output language: {config.get_language_name(output_language)}
             except OSError:
                 pass
 
+        _suggest_folder_for_note(self.summarizer, summary_path, session_name, streamed_md)
+
         print(f"✅ Complete processing saved: {summary_path}")
         print(f"SAVED:{summary_path}", flush=True)
         return {
@@ -1169,6 +1228,22 @@ Summary output language: {config.get_language_name(output_language)}
                 "summary_file": str(summary_path),
             }
         }
+
+
+def _suggest_folder_for_note(summarizer, summary_path, title, summary_md):
+    """Keep a folder suggestion next to a new note when the user has folders
+    (src.folder_suggestions). Best-effort: never fails the note."""
+    try:
+        from src.folders import get_folders_manager
+        folders = get_folders_manager().list_folders()
+        if not folders or summarizer is None:
+            return
+        from src.folder_suggestions import suggest_and_store
+        suggestion = suggest_and_store(summarizer, summary_path, title, summary_md, folders)
+        # The folder's id only: names stay out of the logs.
+        logger.info(f"Folder suggestion: {'yes' if suggestion else 'none'} ({len(folders)} folders)")
+    except Exception as e:
+        logger.warning(f"Folder suggestion skipped: {type(e).__name__}")
 
 
 def generate_default_template_report(summary_path, transcript, notes, language,
@@ -9646,6 +9721,25 @@ def set_user_name_cmd(name):
         print(json.dumps({"success": False, "error": "Failed to save user name"}))
 
 
+@cli.command(name='get-call-names')
+def get_call_names_cmd():
+    """Whether speakers are named from the call app (macOS)."""
+    from src.config import get_config
+    print(json.dumps({"success": True, "enabled": get_config().get_call_names_enabled()}))
+
+
+@cli.command(name='set-call-names')
+@click.argument('enabled', type=click.Choice(['true', 'false']))
+def set_call_names_cmd(enabled):
+    """Turn naming speakers from the call app on or off."""
+    from src.config import get_config
+    config = get_config()
+    if config.set_call_names_enabled(enabled == 'true'):
+        print(json.dumps({"success": True, "enabled": config.get_call_names_enabled()}))
+    else:
+        print(json.dumps({"success": False, "error": "Failed to save setting"}))
+
+
 @cli.command()
 def get_storage_path():
     """Get the current custom storage path"""
@@ -9666,6 +9760,96 @@ def set_storage_path(storage_path):
         print(json.dumps({"success": True, "storage_path": storage_path}))
     else:
         print(json.dumps({"success": False, "error": "Failed to set storage path"}))
+
+
+@cli.command(name='backup-estimate')
+def backup_estimate():
+    """How many notes and bytes a backup would hold (JSON)."""
+    from src.backup import estimate
+    try:
+        print(json.dumps({"success": True, **estimate()}))
+    except Exception as e:
+        print(json.dumps({"success": False, "error": safe_error_text(e)}))
+
+
+@cli.command(name='backup-export')
+@click.argument('dest')
+@click.option('--no-recordings', is_flag=True, help='Leave the audio recordings out.')
+@click.option('--app-version', default='')
+def backup_export(dest, no_recordings, app_version):
+    """Back up notes, transcripts, recordings, folders, chats, word list and
+    templates to one zip (src/backup.py)."""
+    from src.backup import export_backup
+
+    def progress(done, total):
+        if done == total or done % 25 == 0:
+            print(f"PROGRESS:{done}/{total}", flush=True)
+    try:
+        manifest = export_backup(Path(dest), include_recordings=not no_recordings,
+                                 app_version=app_version, progress=progress)
+        print(json.dumps({"success": True, "manifest": manifest}))
+    except Exception as e:
+        print(json.dumps({"success": False, "error": safe_error_text(e)}))
+
+
+@cli.command(name='backup-import')
+@click.argument('src')
+def backup_import(src):
+    """Restore from a backup zip: adds what is missing, never overwrites."""
+    from src.backup import BackupError, import_backup
+
+    def progress(done, total):
+        if done == total or done % 25 == 0:
+            print(f"PROGRESS:{done}/{total}", flush=True)
+    try:
+        print(json.dumps({"success": True, **import_backup(Path(src), progress=progress)}))
+    except BackupError as e:
+        print(json.dumps({"success": False, "error": str(e), "error_code": e.code}))
+    except Exception as e:
+        print(json.dumps({"success": False, "error": safe_error_text(e)}))
+
+
+@cli.command(name='get-mcp-settings')
+def get_mcp_settings():
+    """AI app access settings (JSON)."""
+    from src.config import get_config
+    print(json.dumps({"success": True, **get_config().get_mcp_settings()}))
+
+
+@cli.command(name='set-mcp-settings')
+@click.option('--enabled', type=click.BOOL, default=None)
+@click.option('--allow-changes', type=click.BOOL, default=None)
+def set_mcp_settings(enabled, allow_changes):
+    """Turn AI app access, and AI app changes, on or off."""
+    from src.config import get_config
+    cfg = get_config()
+    ok = cfg.set_mcp_settings(enabled=enabled, allow_changes=allow_changes)
+    print(json.dumps({"success": bool(ok), **cfg.get_mcp_settings()}))
+
+
+@cli.command(name='mcp')
+def mcp():
+    """Serve the user's notes to an AI app over MCP (stdio). The AI app starts
+    this command itself; it answers only while Settings allows it."""
+    # stdout carries protocol messages only: everything else that prints goes
+    # to stderr, which MCP clients keep as a log.
+    protocol_out = sys.stdout
+    sys.stdout = sys.stderr
+    from src.config import get_config, get_data_dirs
+    from src.mcp_server import Notes, Server, serve
+    config_path = get_config().config_path
+
+    def settings():
+        # Read from disk on every call, so the Settings switch applies at once.
+        try:
+            raw = json.loads(Path(config_path).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {"enabled": False, "allow_changes": False}
+        enabled = raw.get("mcp_enabled") is True
+        return {"enabled": enabled, "allow_changes": enabled and raw.get("mcp_allow_changes") is True}
+
+    server = Server(Notes(get_data_dirs()["output"], _parse_meeting_markdown), settings)
+    serve(server, stdin=sys.stdin, stdout=protocol_out)
 
 
 @cli.command()

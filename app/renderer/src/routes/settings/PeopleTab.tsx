@@ -12,7 +12,8 @@ import { useBlobAudioPlayback } from '@/hooks/useBlobAudioPlayback';
 import { SettingRow, COMPACT_BTN } from './primitives';
 
 // ---------------------------------------------------------------------------
-// People - the one place a voice profile can be deleted.
+// People - the one place a voice profile can be deleted (the People page; it
+// used to be duplicated as a Settings tab).
 //
 // Deleting used to live inline in the speaker-review panel's "Change" picker,
 // one icon away from the button that merely assigns a person to a cluster.

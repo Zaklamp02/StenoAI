@@ -16,6 +16,7 @@ import {
   useTelemetrySetting,
 } from '@/hooks/useSettings';
 import { COMPACT_BTN, SettingRow } from './primitives';
+import { BackupSettings } from './BackupSettings';
 
 /** A read-only value with a click-to-copy button. Used for paths and IDs that
  *  users frequently need to paste into bug reports or terminal sessions. */
@@ -133,6 +134,8 @@ export function AdvancedTab() {
           )}
         </div>
       </div>
+
+      <BackupSettings />
 
       <SettingRow
         label="Setup wizard"

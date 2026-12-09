@@ -336,7 +336,7 @@ test('People settings deletion unwinds a confirmed meeting row', async ({
   await expect(row).toContainText('✓ Confirmed as Person Alpha');
 
   await page.evaluate(() => {
-    window.location.hash = '#/settings?tab=people';
+    window.location.hash = '#/people';
   });
   await expect(page.getByTestId('people-tab')).toBeVisible();
   await expect(page.getByText('Deleting a profile stops future matching but does not delete recordings or transcripts.')).toBeVisible();
@@ -366,7 +366,7 @@ test('People settings delete buttons identify the affected person', async ({ lau
   });
 
   await page.evaluate(() => {
-    window.location.hash = '#/settings?tab=people';
+    window.location.hash = '#/people';
   });
   await expect(page.getByTestId('people-tab')).toBeVisible();
 
@@ -381,7 +381,7 @@ test('People settings plays one representative voice sample', async ({ launchApp
   });
 
   await page.evaluate(() => {
-    window.location.hash = '#/settings?tab=people';
+    window.location.hash = '#/people';
   });
   await expect(page.getByTestId('people-tab')).toBeVisible();
 
@@ -405,7 +405,7 @@ test('People settings returns to Play without an error when a voice sample ends'
   });
 
   await page.evaluate(() => {
-    window.location.hash = '#/settings?tab=people';
+    window.location.hash = '#/people';
   });
   await expect(page.getByTestId('people-tab')).toBeVisible();
 
@@ -423,7 +423,7 @@ test('People settings reports a media error after playback has started', async (
   });
 
   await page.evaluate(() => {
-    window.location.hash = '#/settings?tab=people';
+    window.location.hash = '#/people';
   });
   await expect(page.getByTestId('people-tab')).toBeVisible();
   await page.evaluate(() => {
@@ -449,7 +449,7 @@ test('People settings keeps voice sample failures private', async ({ launchApp }
   });
 
   await page.evaluate(() => {
-    window.location.hash = '#/settings?tab=people';
+    window.location.hash = '#/people';
   });
   await expect(page.getByTestId('people-tab')).toBeVisible();
   await page.getByTestId('people-play-p-alpha').click();
@@ -470,7 +470,7 @@ test('People settings deletion failure stays visible and keeps the profile', asy
   });
 
   await page.evaluate(() => {
-    window.location.hash = '#/settings?tab=people';
+    window.location.hash = '#/people';
   });
   await expect(page.getByTestId('people-tab')).toBeVisible();
   await page.getByTestId('people-delete-p-alpha').click();
