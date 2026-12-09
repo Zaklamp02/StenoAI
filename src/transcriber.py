@@ -4506,9 +4506,16 @@ class WhisperTranscriber:
         if mic_path is None:
             return self._transcribe_diarised_mono(audio_filepath, language)
 
+        # The mic copy speech recognition reads: with the other side's echo
+        # removed when the speakers leaked it into the mic (src.echo_cancel).
+        # Diarization and the recording keep the original mic track.
+        mic_asr_path = mic_path
         try:
             mic_has_audio = self._check_rms_energy(mic_path)
             system_has_audio = self._check_rms_energy(system_path)
+            if mic_has_audio and system_has_audio:
+                from src.echo_cancel import cancel_echo_file
+                mic_asr_path = cancel_echo_file(mic_path, system_path) or mic_path
 
             mic_segments: list[dict] = []
             system_segments: list[dict] = []
@@ -4562,14 +4569,14 @@ class WhisperTranscriber:
 
                 with ThreadPoolExecutor(max_workers=2) as channels:
                     tasks = {label: channels.submit(_channel, path, label)
-                             for label, path, active in [("mic", mic_path, mic_has_audio),
+                             for label, path, active in [("mic", mic_asr_path, mic_has_audio),
                                                        ("system", system_path, system_has_audio)] if active}
                     parallel_results = {label: task.result() for label, task in tasks.items()}
 
             if mic_has_audio:
                 logger.info("Transcribing mic channel (You)...")
                 mic_result = parallel_results.get("mic") if "mic" in parallel_results else self.transcribe_audio(
-                    mic_path, language, _preprocess_include_highpass=False,
+                    mic_asr_path, language, _preprocess_include_highpass=False,
                     _preprocess_timeout_s=preprocess_timeout, _speaker_label="You")
                 if mic_result and mic_result.get("transcription_failed"):
                     channel_failed = True
@@ -4676,13 +4683,15 @@ class WhisperTranscriber:
                 "mic_segments": len(mic_segments or []),
                 "mic_segments_dropped_as_echo": 0,
                 "segments_dropped_as_phantom": 0,
+                "mic_echo_cancelled": mic_asr_path != mic_path,
                 "channel_bleed_collapsed": False,
             }
             # Short lines with no sound under them go first, so an invented
             # word never counts as an echo of the other side either.
             for label in ("mic", "system"):
                 segs = mic_segments if label == "mic" else system_segments
-                path = mic_path if label == "mic" else system_path
+                # the audio the speech model heard: the echo-cancelled mic when there is one
+                path = mic_asr_path if label == "mic" else system_path
                 if segs and path:
                     segs, gone = _drop_phantom_segments(segs, path)
                     diagnostics["segments_dropped_as_phantom"] += gone
@@ -4830,6 +4839,8 @@ class WhisperTranscriber:
             for p in (mic_path, system_path):
                 if p:
                     _unlink_temporary_audio(p, "stereo channel")
+            if mic_asr_path and mic_asr_path != mic_path:
+                _unlink_temporary_audio(mic_asr_path, "echo-cancelled mic")
 
     def _transcribe_diarised_mono(self, audio_filepath: Path, language: str) -> Optional[dict]:
         """Diarise a mono recording (no channel split to lean on).
