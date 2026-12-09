@@ -59,6 +59,8 @@ def load_my_names(path) -> List[str]:
     except (OSError, ValueError):
         return []
     names = data.get("my_names") if isinstance(data, dict) else None
+    if not isinstance(names, list):
+        return []
     return [n for n in names if isinstance(n, str) and n.strip()][:5] if isinstance(names, list) else []
 
 
@@ -75,10 +77,11 @@ def load_samples(path) -> List[dict]:
     for s in data["samples"]:
         if not isinstance(s, dict) or not isinstance(s.get("ms"), (int, float)):
             continue
+        speaking, participants = s.get("speaking"), s.get("participants")
         out.append({
             "ms": float(s["ms"]),
-            "speaking": [x for x in s.get("speaking") or [] if isinstance(x, str)],
-            "participants": [x for x in s.get("participants") or [] if isinstance(x, str)],
+            "speaking": [x for x in speaking if isinstance(x, str)] if isinstance(speaking, list) else [],
+            "participants": [x for x in participants if isinstance(x, str)] if isinstance(participants, list) else [],
             "me": s.get("me") if isinstance(s.get("me"), str) else None,
             "ok": s.get("ok") is not False,
             "most": s.get("most") if isinstance(s.get("most"), int) else None,

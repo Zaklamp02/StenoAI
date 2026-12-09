@@ -121,6 +121,8 @@ class SidecarTests(unittest.TestCase):
             samples = cn.load_samples(p)
             self.assertEqual([s["ms"] for s in samples], [0.0, 800.0])
             self.assertEqual(samples[0]["speaking"], ["A"])
+            p.write_text(json.dumps({"format": 1, "samples": [{"ms": 1, "speaking": 5, "participants": "Ana"}]}))
+            self.assertEqual(cn.load_samples(p)[0]["speaking"], [])
             p.write_text(json.dumps({"format": 99, "samples": []}))
             self.assertEqual(cn.load_samples(p), [])
             self.assertEqual(cn.load_samples(Path(d) / "missing.json"), [])
