@@ -196,10 +196,15 @@ class MeetingContext:
 
 
 def calendar_sidecar_path(summary_path) -> Path:
-    """``<stem>_calendar.json`` next to ``<stem>_summary.md``."""
+    """``<stem>_calendar.json`` next to ``<stem>_summary.md`` (or the older
+    ``<stem>_summary.json``)."""
     p = Path(summary_path)
     name = p.name
-    stem = name[:-len("_summary.md")] if name.endswith("_summary.md") else p.stem
+    stem = p.stem
+    for suffix in ("_summary.md", "_summary.json"):
+        if name.endswith(suffix):
+            stem = name[:-len(suffix)]
+            break
     return p.with_name(f"{stem}_calendar.json")
 
 

@@ -218,3 +218,11 @@ class CompanyNamesTests(unittest.TestCase):
         event = synthetic_event(attendees=[{"status": "accepted", "name": "Piet", "email": "piet@youwe.nl"}])
         ctx = build_meeting_context(event, wordlist=[WordlistEntry("Youwe", "")])
         self.assertEqual(ctx.vocabulary_prompt().count("Youwe"), 1)
+
+
+class CalendarSidecarPathTests(unittest.TestCase):
+    def test_markdown_and_json_summaries_share_the_recording_stem(self):
+        from src.meeting_context import calendar_sidecar_path
+        self.assertEqual(calendar_sidecar_path(Path("/o/rec-1_summary.md")).name, "rec-1_calendar.json")
+        self.assertEqual(calendar_sidecar_path(Path("/o/rec-1_summary.json")).name, "rec-1_calendar.json")
+        self.assertEqual(calendar_sidecar_path(Path("/o/other.md")).name, "other_calendar.json")
