@@ -30,6 +30,7 @@ must not fail over an optional word list.
 from __future__ import annotations
 
 import logging
+import re as _re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Optional
@@ -113,8 +114,6 @@ def wordlist_words(entries: Iterable[WordlistEntry]) -> list[str]:
 #
 # Idempotent: a listed word always matches itself and is written back
 # unchanged, so running it again (a re-transcription) never stacks edits.
-
-import re as _re
 
 SPELL_FUZZY_FROM = 6
 
