@@ -110,7 +110,7 @@
   "meetingDetail.this_re_runs_transcription_with_your_transcription": "This re-runs transcription with your transcription settings and the language below, replacing the transcript and regenerating the summary.",
   "meetingDetail.re_transcribe": "Re-transcribe",
   "meetingDetail.language_for_this_meeting": "Language for this meeting",
-  "people.people_you_ve_named_in_a_meeting": "People you've named in a meeting's Speakers section. Steno uses their voice profiles to suggest them in later meetings.",
+  "people.people_you_ve_named_in_a_meeting": "People you've named in a meeting's Speakers section. Steno uses their voice profiles to suggest them in later meetings. Deleting a profile stops future matching but does not delete recordings or transcripts.",
   "recording.checking_audio": "Checking audio",
   "recording.microphone": "Microphone",
   "recording.system_audio": "System audio",

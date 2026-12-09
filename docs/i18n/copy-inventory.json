@@ -2672,7 +2672,7 @@
     "renderer/src/routes/People.tsx": {
       "copy": [
         "People",
-        "People you've named in a meeting's Speakers section. Steno uses their voice profiles to suggest them in later meetings."
+        "People you've named in a meeting's Speakers section. Steno uses their voice profiles to suggest them in later meetings. Deleting a profile stops future matching but does not delete recordings or transcripts."
       ]
     },
     "renderer/src/routes/Processing.tsx": {
