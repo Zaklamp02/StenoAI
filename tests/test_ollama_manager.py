@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from src.ollama_manager import get_ollama_env
+from src.ollama_manager import DEFAULT_OLLAMA_PORT, get_ollama_env, is_ollama_running, ollama_port
 
 
 class GetOllamaEnvMLXMetalPathTests(unittest.TestCase):
@@ -58,3 +58,31 @@ class GetOllamaEnvMLXMetalPathTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OllamaPortTests(unittest.TestCase):
+    """STENOAI_OLLAMA_PORT test seam; mirrors app/ollama-port.test.js."""
+
+    def _port(self, value):
+        with patch.dict(os.environ, {"STENOAI_OLLAMA_PORT": value}, clear=False):
+            return ollama_port()
+
+    def test_default_without_override(self):
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("STENOAI_OLLAMA_PORT", None)
+            self.assertEqual(ollama_port(), DEFAULT_OLLAMA_PORT)
+        self.assertEqual(DEFAULT_OLLAMA_PORT, 11434)
+
+    def test_valid_override(self):
+        self.assertEqual(self._port(" 11534 "), 11534)
+
+    def test_malformed_or_out_of_range_override_is_ignored(self):
+        for raw in ["", "abc", "80", "1023", "65536", "11534x", "-1", "\u0661\u0661\u0665\u0663\u0664"]:
+            self.assertEqual(self._port(raw), DEFAULT_OLLAMA_PORT, raw)
+
+    def test_probe_uses_overridden_port(self):
+        with patch.dict(os.environ, {"STENOAI_OLLAMA_PORT": "11534"}, clear=False), \
+                patch("httpx.get") as get:
+            get.return_value.status_code = 200
+            self.assertTrue(is_ollama_running())
+        self.assertEqual(get.call_args.args[0], "http://127.0.0.1:11534/api/tags")

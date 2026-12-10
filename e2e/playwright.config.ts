@@ -13,11 +13,12 @@ import { defineConfig } from '@playwright/test';
  *
  * Tiers are selected by spec filename so CI can fan them into separate jobs.
  * `workers: 1` because every test launches a real Electron app and T2/T3 bind the
- * fixed Ollama port 11434 — serialising avoids port and resource collisions.
+ * one Ollama port (11434, or STENOAI_OLLAMA_PORT on the self-hosted runner) —
+ * serialising avoids port and resource collisions.
  */
 export default defineConfig({
   testDir: './specs',
-  // CI-only: kill a stray Ollama + wait for a clean 11434 before the run (no-op
+  // CI-only: kill a stray Ollama + wait for a clean Ollama port before the run (no-op
   // locally so a dev's own Ollama is left alone).
   globalSetup: './fixtures/global-setup.ts',
   fullyParallel: false,

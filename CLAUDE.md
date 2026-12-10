@@ -251,7 +251,13 @@ overrides an agent's own test-level defaults.
   Ruff ratchet as unconditional steps, so any of those failures makes the required T1 check fail.
   `.github/workflows/e2e-nightly.yml` (scheduled) reuses that suite via
   `workflow_call` for flake/drift detection and adds the T3 long-meeting job. A CI-only
-  Playwright `globalSetup` kills a stray Ollama + waits for a clean 11434 before the run.
+  Playwright `globalSetup` kills a stray Ollama + waits for a clean Ollama port before the run.
+  **macOS runner:** the macOS jobs run where the `Pick macOS runner` job says:
+  `macos-latest` by default, or the maintainer's self-hosted Apple Silicon runner when
+  the repo variable `MAC_RUNNER=self-hosted` (fork PRs always stay hosted). Self-hosted
+  jobs run Ollama on an isolated port via the `STENOAI_OLLAMA_PORT` seam
+  (`app/ollama-port.js`) so the maintainer's own Ollama on 11434 is never killed.
+  Setup, the runner-side fork guard and the fallback: `docs/ci-self-hosted-runner.md`.
 
 ## Interface copy and i18n
 

@@ -27,6 +27,10 @@ jobs:
   suite:
     name: Full suite (nightly re-run)
     uses: ./.github/workflows/e2e.yml
+    # Optional: lets e2e.yml's mac-runner job check the self-hosted runner is
+    # online before routing macOS jobs to it (docs/ci-self-hosted-runner.md).
+    secrets:
+      MAC_RUNNER_STATUS_TOKEN: ${{ secrets.MAC_RUNNER_STATUS_TOKEN }}
 
   # Long-meeting chunking smoke. Reuses the Windows backend bundle the suite just
   # built (download-artifact across the reusable-workflow boundary) and the

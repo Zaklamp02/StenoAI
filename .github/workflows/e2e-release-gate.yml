@@ -35,6 +35,10 @@ jobs:
   suite:
     name: Full suite (release gate)
     uses: ./.github/workflows/e2e.yml
+    # Optional: lets e2e.yml's mac-runner job check the self-hosted runner is
+    # online before routing macOS jobs to it (docs/ci-self-hosted-runner.md).
+    secrets:
+      MAC_RUNNER_STATUS_TOKEN: ${{ secrets.MAC_RUNNER_STATUS_TOKEN }}
 
   # Heavy long-meeting chunking smoke (T3) — too slow for per-PR, but a release
   # must not ship a broken long-file path. Mirrors e2e-nightly.yml's job: reuses

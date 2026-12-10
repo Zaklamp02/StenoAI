@@ -177,7 +177,75 @@ jobs:
   # main-process lint and Ruff ratchet run unconditionally inside required T1.
   # ---------------------------------------------------------------------------
 
-  # Runs on macos-latest (not ubuntu) on purpose: this is the platform the
+  # ---------------------------------------------------------------------------
+  # Where the macOS jobs run (docs/ci-self-hosted-runner.md). Fail-closed:
+  # anything but MAC_RUNNER=self-hosted on a trusted event is macos-latest.
+  # Trusted = push / schedule / workflow_dispatch (all need write access; under
+  # workflow_call github.event_name is the caller's event) or a pull_request
+  # whose head is a branch of this repo (compare full names, not
+  # head.repo.fork, which describes the head repository rather than whether it
+  # is this one). This is a routing decision, not the security boundary - a
+  # fork PR can edit this file - so the runner also refuses fork PRs itself
+  # (.github/runner/job-started.sh) and outside contributors need approval.
+  #
+  # With the optional MAC_RUNNER_STATUS_TOKEN secret (fine-grained PAT,
+  # Administration: read on this repo), the runner must also be online, so a
+  # sleeping Mac falls back to macos-latest instead of queueing for hours.
+  # ---------------------------------------------------------------------------
+  mac-runner:
+    name: Pick macOS runner
+    runs-on: ubuntu-latest
+    outputs:
+      runs-on: ${{ steps.pick.outputs.runs-on }}
+      self-hosted: ${{ steps.pick.outputs.self-hosted }}
+    steps:
+      - name: Pick macOS runner
+        id: pick
+        env:
+          MAC_RUNNER: ${{ vars.MAC_RUNNER }}
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.MAC_RUNNER_STATUS_TOKEN }}
+        run: |
+          hosted() {
+            echo "macOS jobs -> macos-latest ($1)"
+            { echo 'runs-on="macos-latest"'; echo 'self-hosted=false'; } >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+
+          case "$MAC_RUNNER" in
+            '') hosted 'MAC_RUNNER unset' ;;
+            self-hosted) ;;
+            *) echo "::warning::Unknown MAC_RUNNER value '$MAC_RUNNER' (expected 'self-hosted' or unset)"
+               hosted 'MAC_RUNNER not recognised' ;;
+          esac
+
+          case "$EVENT_NAME" in
+            push|schedule|workflow_dispatch) ;;
+            pull_request)
+              if [ -z "$HEAD_REPO" ] || [ "$HEAD_REPO" != "$REPO" ]; then
+                hosted "PR from ${HEAD_REPO:-an unknown repo}, not $REPO"
+              fi ;;
+            *) hosted "event $EVENT_NAME is not on the self-hosted allowlist" ;;
+          esac
+
+          if [ -n "$GH_TOKEN" ]; then
+            # Any online runner carrying all three labels; busy is fine, the job queues.
+            if ! online=$(gh api "repos/$REPO/actions/runners?per_page=100" --jq \
+                '[.runners[] | select(.status == "online")
+                  | select([.labels[].name] | (index("self-hosted") and index("macOS") and index("ARM64")))]
+                  | length'); then
+              echo "::warning::Could not read runner status; using macos-latest"
+              hosted 'runner status unavailable'
+            fi
+            [ "$online" -gt 0 ] || hosted 'no self-hosted macOS ARM64 runner online'
+          fi
+
+          echo "macOS jobs -> self-hosted (macOS, ARM64)"
+          { echo 'runs-on=["self-hosted","macOS","ARM64"]'; echo 'self-hosted=true'; } >> "$GITHUB_OUTPUT"
+
+  # Runs on macOS (not ubuntu) on purpose: this is the platform the
   # maintainer runs `python -m unittest discover tests` on, and it's the only
   # runner where `pip install -r requirements.txt` is already proven green
   # (build-backend-macos installs the identical set, incl. the darwin-only
@@ -186,17 +254,26 @@ jobs:
   # tests (e.g. the MLX-bundle wrapper) skip loudly when their artifact is absent.
   python-tests:
     name: Python (unittest)
-    runs-on: macos-latest
+    needs: mac-runner
+    runs-on: ${{ fromJSON(needs.mac-runner.outputs.runs-on) }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # Hosted: a fresh VM's setup-python. Self-hosted: setup-python would need
+      # sudo to install python.org's pkg, and its interpreter persists across
+      # jobs, so use the preinstalled python3.11 in a throwaway venv instead.
       - name: Setup Python
+        if: needs.mac-runner.outputs.self-hosted != 'true'
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
           cache: 'pip'
           cache-dependency-path: requirements.txt
+
+      - name: Isolate job on the self-hosted runner (venv, TMPDIR, Ollama port)
+        if: needs.mac-runner.outputs.self-hosted == 'true'
+        run: .github/runner/isolate-job.sh --python
 
       - name: Install Python dependencies
         run: |
@@ -232,25 +309,35 @@ jobs:
 
   build-backend-macos:
     name: Build backend bundle (macOS)
-    runs-on: macos-latest
+    needs: mac-runner
+    runs-on: ${{ fromJSON(needs.mac-runner.outputs.runs-on) }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # Self-hosted: no setup-python (see python-tests); a throwaway venv on the
+      # preinstalled python3.11 instead, so pip installs never leak into the
+      # next job.
       - name: Setup Python
+        if: needs.mac-runner.outputs.self-hosted != 'true'
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
           cache: 'pip'
           cache-dependency-path: requirements.txt
 
+      - name: Isolate job on the self-hosted runner (venv, TMPDIR, Ollama port)
+        if: needs.mac-runner.outputs.self-hosted == 'true'
+        run: .github/runner/isolate-job.sh --python
+
       # Partial speedup: skips PyInstaller Analysis when spec/deps are unchanged.
       # Never cache dist/ — that's the artifact we ship to the T2 job.
+      # Self-hosted keeps its own key: its interpreter lives at other paths.
       - name: Cache PyInstaller work dir
         uses: actions/cache@v4
         with:
           path: build
-          key: pyinstaller-${{ runner.os }}-${{ hashFiles('stenoai.spec', 'requirements.txt') }}
+          key: pyinstaller-${{ runner.os }}-${{ needs.mac-runner.outputs.self-hosted == 'true' && 'selfhosted-' || '' }}${{ hashFiles('stenoai.spec', 'requirements.txt') }}
 
       - name: Install Python dependencies
         run: |
@@ -294,8 +381,8 @@ jobs:
 
   t2-macos:
     name: T2 (real backend + mock adapter)
-    runs-on: macos-latest
-    needs: build-backend-macos
+    runs-on: ${{ fromJSON(needs.mac-runner.outputs.runs-on) }}
+    needs: [mac-runner, build-backend-macos]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -306,6 +393,10 @@ jobs:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: app/package-lock.json
+
+      - name: Isolate job on the self-hosted runner (TMPDIR, Ollama port)
+        if: needs.mac-runner.outputs.self-hosted == 'true'
+        run: .github/runner/isolate-job.sh
 
       - name: Download backend bundle
         uses: actions/download-artifact@v4
@@ -325,12 +416,19 @@ jobs:
           test -x dist/stenoai/_internal/steno-audio-encode
           test -x dist/stenoai/_internal/steno-diarize
 
-      # The app probes 11434 and skips its own `ollama serve` on a 200, so a real
-      # Ollama on the runner would answer instead of a test stub. Kill it first
-      # (the org-lock spec doesn't use Ollama, but this keeps T2 setup honest for
-      # the summary/pipeline specs).
+      # The app probes its Ollama port and skips its own `ollama serve` on a
+      # 200, so a real Ollama on the runner would answer instead of a test stub.
+      # Kill it first (the org-lock spec doesn't use Ollama, but this keeps T2
+      # setup honest for the summary/pipeline specs). On the self-hosted runner
+      # that port is the isolated one, and only this user's server on it goes.
       - name: Ensure no stray Ollama
-        run: pkill -f ollama || true
+        run: |
+          if [ -n "${STENOAI_OLLAMA_PORT:-}" ]; then
+            pids=$(lsof -nP -a -u "$(id -u)" -c ollama -iTCP:"$STENOAI_OLLAMA_PORT" -sTCP:LISTEN -t || true)
+            if [ -n "$pids" ]; then kill -9 $pids || true; fi
+          else
+            pkill -f ollama || true
+          fi
 
       - name: Install Electron dependencies
         working-directory: app
@@ -365,8 +463,8 @@ jobs:
   # real Macs locally / via /verify (and a future Metal-capable nightly runner).
   t2-pipeline-macos:
     name: T2 pipeline (transcribe + summarize)
-    runs-on: macos-latest
-    needs: build-backend-macos
+    runs-on: ${{ fromJSON(needs.mac-runner.outputs.runs-on) }}
+    needs: [mac-runner, build-backend-macos]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -377,6 +475,10 @@ jobs:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: app/package-lock.json
+
+      - name: Isolate job on the self-hosted runner (TMPDIR, Ollama port)
+        if: needs.mac-runner.outputs.self-hosted == 'true'
+        run: .github/runner/isolate-job.sh
 
       - name: Download backend bundle
         uses: actions/download-artifact@v4
@@ -393,7 +495,13 @@ jobs:
           test -x dist/stenoai/_internal/steno-diarize
 
       - name: Ensure no stray Ollama
-        run: pkill -f ollama || true
+        run: |
+          if [ -n "${STENOAI_OLLAMA_PORT:-}" ]; then
+            pids=$(lsof -nP -a -u "$(id -u)" -c ollama -iTCP:"$STENOAI_OLLAMA_PORT" -sTCP:LISTEN -t || true)
+            if [ -n "$pids" ]; then kill -9 $pids || true; fi
+          else
+            pkill -f ollama || true
+          fi
 
       # Cache the whisper ggml weights (~1.6 GB for 'large-v3-turbo') so only the first
       # run pays the download; later runs restore in ~30 s. The model is NOT
