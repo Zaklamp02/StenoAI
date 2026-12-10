@@ -22,6 +22,25 @@ _EXE_SUFFIX = ".exe" if sys.platform == "win32" else ""
 # Ollama download URL for macOS
 OLLAMA_DOWNLOAD_URL = "https://github.com/ollama/ollama/releases/download/v0.16.3/ollama-darwin.tgz"
 
+DEFAULT_OLLAMA_PORT = 11434
+
+
+def ollama_port() -> int:
+    """Port of the local Ollama server: 11434 unless STENOAI_OLLAMA_PORT moves it.
+
+    STENOAI_OLLAMA_PORT is a test seam, inert unless set (the self-hosted CI
+    runner shares a Mac with the maintainer's own Ollama on 11434; see
+    docs/ci-self-hosted-runner.md). The Electron main process validates the
+    same variable and exports the matching OLLAMA_HOST, which the `ollama`
+    package and `ollama serve` read, so only the probe below needs it here.
+    Mirrors app/ollama-port.js: anything but a plain 1024-65535 integer is
+    ignored.
+    """
+    raw = os.environ.get("STENOAI_OLLAMA_PORT", "").strip()
+    if raw.isascii() and raw.isdigit() and 4 <= len(raw) <= 5 and 1024 <= int(raw) <= 65535:
+        return int(raw)
+    return DEFAULT_OLLAMA_PORT
+
 
 def get_bundled_ollama_dir() -> Optional[Path]:
     """
@@ -171,7 +190,7 @@ def is_ollama_running() -> bool:
     """
     try:
         import httpx
-        response = httpx.get('http://127.0.0.1:11434/api/tags', timeout=2)
+        response = httpx.get(f'http://127.0.0.1:{ollama_port()}/api/tags', timeout=2)
         return response.status_code == 200
     except Exception:
         return False

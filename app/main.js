@@ -48,6 +48,10 @@ if (process.platform !== 'darwin') {
 }
 
 const path = require('path');
+// Local Ollama port: 11434, unless the STENOAI_OLLAMA_PORT test seam moves it
+// (see ollama-port.js). Resolved before anything is spawned, so the backend
+// and a bundled `ollama serve` inherit the matching OLLAMA_HOST.
+const OLLAMA_PORT = require('./ollama-port').applyOllamaPort(process.env);
 // Backend CLI seam (spawn wrapper, process-tree kill, bundled-backend paths,
 // runPythonScript), the debug-log sink, and the quit teardown registry are
 // carved out of this file (RFC #327, Phase 0); wired once below via factories.
@@ -8288,19 +8292,19 @@ ipcMain.handle('setup-ollama-and-model', async () => {
     }
     sendDebugLog(`Found bundled Ollama at: ${finalOllamaPath}`);
 
-    // Reuse already-running Ollama if its API is reachable on 11434.
+    // Reuse already-running Ollama if its API is reachable on OLLAMA_PORT.
     // Avoids "address already in use" when the user (or a previous launch)
     // already has Ollama up.
     const httpProbe = require('http');
     const ollamaAlreadyRunning = await new Promise((resolve) => {
-      const req = httpProbe.get('http://127.0.0.1:11434/api/tags', { timeout: 1500 }, (res) => {
+      const req = httpProbe.get(`http://127.0.0.1:${OLLAMA_PORT}/api/tags`, { timeout: 1500 }, (res) => {
         resolve(res.statusCode === 200);
       });
       req.on('error', () => resolve(false));
       req.on('timeout', () => { req.destroy(); resolve(false); });
     });
     if (ollamaAlreadyRunning) {
-      sendDebugLog('Ollama already running on 127.0.0.1:11434 — reusing existing instance');
+      sendDebugLog(`Ollama already running on 127.0.0.1:${OLLAMA_PORT} — reusing existing instance`);
     }
 
     let ollamaExited = false;
@@ -8343,7 +8347,7 @@ ipcMain.handle('setup-ollama-and-model', async () => {
       try {
         const http = require('http');
         ready = await new Promise((resolve) => {
-          const req = http.get('http://127.0.0.1:11434/api/tags', { timeout: 2000 }, (res) => {
+          const req = http.get(`http://127.0.0.1:${OLLAMA_PORT}/api/tags`, { timeout: 2000 }, (res) => {
             resolve(res.statusCode === 200);
           });
           req.on('error', () => resolve(false));
@@ -8408,7 +8412,7 @@ ipcMain.handle('setup-ollama-and-model', async () => {
     }
 
     sendDebugLog('Downloading AI model (this may take several minutes)...');
-    sendDebugLog(`POST http://127.0.0.1:11434/api/pull {name: "${pullTarget}"}`);
+    sendDebugLog(`POST http://127.0.0.1:${OLLAMA_PORT}/api/pull {name: "${pullTarget}"}`);
 
     const http = require('http');
     return new Promise((resolve) => {
@@ -8432,7 +8436,7 @@ ipcMain.handle('setup-ollama-and-model', async () => {
       };
       const req = http.request({
         hostname: '127.0.0.1',
-        port: 11434,
+        port: OLLAMA_PORT,
         path: '/api/pull',
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

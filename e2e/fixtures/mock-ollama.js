@@ -1,14 +1,17 @@
-// Mock Ollama for the T2 tier, bound to the hardcoded 11434 the app probes.
-// src/ollama_manager.py checks http://127.0.0.1:11434/api/tags first and skips
-// starting its own `ollama serve` on a 200 (ollama_manager.py ~148), so
-// prebinding here keeps the real/ bundled Ollama out of the test. Answers
-// /api/tags, /api/pull, /api/delete, and a streaming NDJSON /api/chat.
+// Mock Ollama for the T2 tier, bound to the port the app probes: 11434, or the
+// STENOAI_OLLAMA_PORT override the self-hosted CI runner sets so it never has to
+// evict the maintainer's own Ollama (app/ollama-port.js, which this reuses).
+// src/ollama_manager.py checks /api/tags on that port first and skips starting
+// its own `ollama serve` on a 200, so prebinding here keeps the real/bundled
+// Ollama out of the test. Answers /api/tags, /api/pull, /api/delete, and a
+// streaming NDJSON /api/chat.
 //
 // Bind is hard by design (listen throws on EADDRINUSE): if a real Ollama is
-// already answering on 11434 the test would silently hit the live LLM instead
-// of this stub, so T2 setup must `pkill -f ollama` first (the bind then proves
-// the port is ours). Used by the summary/transcription specs from PR2 on; the
-// PR1 org-lock spec doesn't exercise Ollama and so doesn't start it.
+// already answering on the port the test would silently hit the live LLM
+// instead of this stub, so T2 setup must kill it first (fixtures/kill-ollama.ts;
+// the bind then proves the port is ours). Used by the summary/transcription
+// specs from PR2 on; the PR1 org-lock spec doesn't exercise Ollama and so
+// doesn't start it.
 //
 // Contract testing (Phase 4): pass { chatReply } to return a fixed assistant
 // message instead of the default 'ok', and read lastChatPrompt() to assert what
@@ -16,10 +19,12 @@
 // behaviour is unchanged, so the existing @pipeline specs are unaffected.
 const http = require('http');
 
-const OLLAMA_PORT = 11434;
+const { DEFAULT_OLLAMA_PORT, parseOllamaPortOverride } = require('../../app/ollama-port');
+
+const OLLAMA_PORT = parseOllamaPortOverride(process.env.STENOAI_OLLAMA_PORT) ?? DEFAULT_OLLAMA_PORT;
 
 /**
- * Start the mock Ollama on 11434.
+ * Start the mock Ollama on OLLAMA_PORT (11434 unless STENOAI_OLLAMA_PORT moves it).
  * @param {object} [opts]
  * @param {string} [opts.chatReply='ok'] assistant content returned by /api/chat.
  * @param {string[]} [opts.chatReplyQueue=[]] queue of replies to dequeue per call; falls back to chatReply when exhausted.
